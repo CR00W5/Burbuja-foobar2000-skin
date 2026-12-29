@@ -1,20 +1,19 @@
-﻿// window.DefineScript('Wii Playlist', {author: 'Wii style'});
-// HOW TO CUSTOMIZE
-// - On-screen text: AYUDA (tooltips), COLS (sort button names), menuListas() (right-click menu),
-//   accion() (dialogs) and on_paint() (labels).
-// - COLS also holds the title formatting used to sort: nombre = label, orden = sort pattern.
-// - Colors: AZUL, AZUL_OSCURO, TEXTO and GRIS. Some shades are set in the drawing functions.
-// - Variable and function names are in Spanish; renaming them is not needed to change any text.
+﻿// window.DefineScript('Lista Wii', {author: 'estilo Wii'});
+// CÓMO PERSONALIZARLO
+// - Textos: AYUDA (descripciones emergentes), COLS (botones para ordenar), menuListas()
+//   (menú de clic derecho), accion() (cuadros de diálogo) y on_paint() (etiquetas).
+// - En COLS, 'nombre' es la etiqueta y 'orden' es el patrón con el que se ordena.
+// - Colores: AZUL, AZUL_OSCURO, TEXTO y GRIS. Algunos tonos están en las funciones de dibujo.
 include('docs/Flags.js');
 include('docs/Helpers.js');
 
-// Wii font (install WiiRodin.ttf); falls back to Segoe UI if it is missing
+// Fuente de la Wii (instala WiiRodin.ttf); si no está, se usa Segoe UI
 const FUENTE = utils.CheckFont('Wii Rodin') ? 'Wii Rodin' : 'Segoe UI';
 
 let ww = 0, wh = 0;
 let items = null, total = 0, duracion = 0;
-let scroll = 0;              // first visible card
-let cache = new Map();       // row -> text fields
+let scroll = 0;              // primera tarjeta visible
+let cache = new Map();       // fila -> textos
 let pestanas = [], ordenes = [];
 let hover = -1, ancla = 0;
 let arrastrando = false, agarre = 0;
@@ -23,8 +22,8 @@ let fTexto, fNegrita, fTitulo, fChico;
 let botones = [], hoverBtn = null;
 let portadas = new Map(), cola = [], carga = null;
 const BOTONES = ['nueva', 'renombrar', 'duplicar', 'borrar', 'mas'];
-const AYUDA = { nueva: 'New playlist', renombrar: 'Rename', duplicar: 'Duplicate playlist',
-                borrar: 'Delete playlist', mas: 'More options' };
+const AYUDA = { nueva: 'Nueva lista', renombrar: 'Cambiar nombre', duplicar: 'Duplicar lista',
+                borrar: 'Borrar lista', mas: 'Más opciones' };
 const PASO_BTN = 34;
 const anchoBarra = () => BOTONES.length * PASO_BTN + 8;
 let tip = null;
@@ -35,20 +34,20 @@ const TEXTO = RGB(55, 58, 64);
 const GRIS = RGB(135, 142, 150);
 const tfFila = fb.TitleFormat('%title%^^[%artist%]^^[%album%]^^[%length%]^^[%album artist%]|[%album%]');
 const COLS = [
-    { nombre: 'Number',  orden: '%tracknumber%' },
-    { nombre: 'Title',  orden: '%title%' },
-    { nombre: 'Artist',      orden: '%artist% | %album% | %discnumber% | %tracknumber%' },
-    { nombre: 'Album',   orden: '%album% | %discnumber% | %tracknumber%' }
+    { nombre: 'Número',  orden: '%tracknumber%' },
+    { nombre: 'Título',  orden: '%title%' },
+    { nombre: 'Artista',      orden: '%artist% | %album% | %discnumber% | %tracknumber%' },
+    { nombre: 'Álbum',   orden: '%album% | %discnumber% | %tracknumber%' }
 ];
 
-// panel measurements (calculated in on_size)
+// medidas del panel (se calculan en on_size)
 let M = { topH: 40, titH: 0, botH: 0, lado: 0, fila: 58, lx: 8, ly: 40, lw: 100, lh: 100 };
 
 const pl = () => plman.ActivePlaylist;
 const visibles = () => Math.max(1, Math.floor((M.lh - 8) / M.fila));
 const limitar = v => Math.max(0, Math.min(Math.max(0, total - visibles()), v));
 
-// ---------- Data ----------
+// ---------- Datos ----------
 function cargar() {
     cache.clear();
     cola = [];
@@ -75,7 +74,7 @@ function mostrar(i) {
     scroll = limitar(scroll);
 }
 
-// ---------- Sizing ----------
+// ---------- Tamaño ----------
 function on_size() {
     ww = window.Width;
     wh = window.Height;
@@ -88,7 +87,7 @@ function on_size() {
     M.topH = 42;
     M.titH = wh >= 300 ? 32 : 0;
     M.botH = wh >= 260 ? 46 : 0;
-    M.lado = ww >= 560 ? 138 : 0;                 // left column of sort buttons (wide panels only)
+    M.lado = ww >= 560 ? 138 : 0;                 // columna izquierda de botones para ordenar (solo en paneles anchos)
     M.lx = 8 + M.lado;
     M.ly = M.topH + M.titH + (M.lado ? 0 : 32);
     M.lw = Math.max(80, ww - M.lx - 8);
@@ -99,7 +98,7 @@ function on_size() {
     scroll = limitar(scroll);
 }
 
-// ---------- Cover art (loaded one at a time) ----------
+// ---------- Portadas (se cargan una a una) ----------
 const miniAlto = () => M.fila - 14;
 const miniAncho = () => Math.round(miniAlto() * 1.4);
 
@@ -134,13 +133,13 @@ function cargarPortada() {
     window.Repaint();
 }
 
-// ---------- Drawing ----------
+// ---------- Dibujo ----------
 function texto(gr, t, fuente, color, x, y, w, h, centrado) {
     if (w > 4) gr.GdiDrawText(t, fuente, color, x, y, w, h,
         (centrado ? DT_CENTER : DT_LEFT) | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
-// rounded rectangle, like the Wii Shop cards
+// rectángulo redondeado, como las tarjetas del Canal Tienda Wii
 function caja(gr, x, y, w, h, relleno, borde, grosor) {
     if (w < 14 || h < 14) return;
     gr.FillRoundRect(x, y, w, h, 6, 6, relleno);
@@ -204,28 +203,28 @@ function dibujarTarjeta(gr, i, y, sonando) {
     texto(gr, [d[1], d[2]].filter(v => v).join('  \u00b7  '), fTexto, TEXTO, tx, y + mitad + 2, tw - dur, mitad - 4);
     texto(gr, d[3], fTexto, TEXTO, x + w - dur - 6, y + mitad + 2, dur, mitad - 4, true);
 
-    if (i === sonando) {      // badge over the cover art
+    if (i === sonando) {      // etiqueta sobre la portada
         gr.FillRoundRect(x - 3, y - 1, 58, 15, 3, 3, RGB(245, 150, 30));
-        texto(gr, fb.IsPaused ? 'PAUSED' : 'PLAYING', fChico, RGB(255, 255, 255), x - 3, y - 1, 58, 15, true);
+        texto(gr, fb.IsPaused ? 'PAUSA' : 'SONANDO', fChico, RGB(255, 255, 255), x - 3, y - 1, 58, 15, true);
     }
 }
 
 function on_paint(gr) {
     if (ww <= 0 || wh <= 0) return;
 
-    // striped background
+    // fondo a rayas
     gr.FillSolidRect(0, 0, ww, wh, RGB(242, 243, 244));
     for (let y = 0; y < wh; y += 6) gr.FillSolidRect(0, y, ww, 2, RGB(231, 233, 235));
     gr.SetSmoothingMode(4);
 
-    // ----- playlist tabs -----
+    // ----- pestañas de listas -----
     pestanas = [];
     const n = plman.PlaylistCount;
     const anchos = [];
     for (let i = 0; i < n; i++) {
         anchos.push(Math.min(210, gr.CalcTextWidth(plman.GetPlaylistName(i), fNegrita) + 26));
     }
-    // if they do not all fit, start further along so the active tab stays visible
+    // si no caben todas, empieza más adelante para que se vea la activa
     let primera = 0, suma = anchos.slice(0, pl() + 1).reduce((a, b) => a + b + 6, 8);
     const libre = ww - anchoBarra();
     while (suma > libre && primera < pl()) suma -= anchos[primera++] + 6;
@@ -241,22 +240,22 @@ function on_paint(gr) {
         x += w + 6;
     }
 
-    // ----- round buttons -----
+    // ----- botones redondos -----
     botones = BOTONES.map((id, k) => ({ id: id, x: ww - anchoBarra() + k * PASO_BTN + 4, y: 6, d: 30 }));
     botones.forEach(b => dibujarBoton(gr, b));
 
-    // ----- playlist name -----
+    // ----- nombre de la lista -----
     if (M.titH && pl() >= 0) {
         const nombre = plman.GetPlaylistName(pl());
         const nw = Math.min(ww * 0.6, gr.CalcTextWidth(nombre, fTitulo) + 8);
-        const cuenta = '(' + total + (total === 1 ? ' song)' : ' songs)');
+        const cuenta = '(' + total + (total === 1 ? ' canción)' : ' canciones)');
         const cw = gr.CalcTextWidth(cuenta, fTexto) + 8;
         texto(gr, nombre, fTitulo, TEXTO, 10, M.topH, nw, M.titH - 4);
         texto(gr, cuenta, fTexto, TEXTO, 18 + nw, M.topH + 2, cw, M.titH - 4);
         puntos(gr, 10, ww - 10, M.topH + M.titH - 5);
     }
 
-    // ----- sort buttons, with a green light -----
+    // ----- botones para ordenar, con luz verde -----
     ordenes = COLS.map((c, k) => {
         if (M.lado) {
             const h = Math.max(20, Math.min(40, Math.floor((M.lh - 20) / 4) - 6));
@@ -265,7 +264,7 @@ function on_paint(gr) {
         const w = Math.floor((ww - 16 - 18) / 4);
         return { k: k, x: 8 + k * (w + 6), y: M.ly - 30, w: w, h: 24 };
     });
-    if (M.lado) texto(gr, 'Sort by:', fNegrita, TEXTO, 10, M.ly, M.lado - 14, 16);
+    if (M.lado) texto(gr, 'Ordenar por:', fNegrita, TEXTO, 10, M.ly, M.lado - 14, 16);
     ordenes.forEach(z => {
         const activo = orden.col === z.k;
         boton(gr, z.x, z.y, z.w, z.h, hoverBtn === 'orden' + z.k);
@@ -277,16 +276,16 @@ function on_paint(gr) {
         gr.FillEllipse(lx + 3, ly + 2, d * 0.4, d * 0.3, RGBA(255, 255, 255, 190));
     });
 
-    // ----- list frame -----
+    // ----- marco de la lista -----
     gr.FillSolidRect(M.lx, M.ly, M.lw, M.lh, RGB(214, 241, 252));
     gr.DrawRect(M.lx, M.ly, M.lw, M.lh, 3, AZUL);
     const sonando = filaSonando();
     for (let k = 0; k < visibles() && scroll + k < total; k++) {
         dibujarTarjeta(gr, scroll + k, M.ly + 6 + k * M.fila, sonando);
     }
-    if (!total) texto(gr, 'Empty playlist', fNegrita, GRIS, M.lx, M.ly, M.lw - 40, M.lh, true);
+    if (!total) texto(gr, 'Lista vacía', fNegrita, GRIS, M.lx, M.ly, M.lw - 40, M.lh, true);
 
-    // ----- scrollbar -----
+    // ----- barra de desplazamiento -----
     const s = barraScroll();
     if (s.h > 10) {
         caja(gr, s.x, s.y, s.w, s.h, RGB(208, 212, 217), RGB(150, 210, 235), 1);
@@ -298,26 +297,26 @@ function on_paint(gr) {
         triangulo(gr, z.x + z.w / 2, z.y + z.h / 2, Math.min(9, z.h * 0.35), f[1], AZUL);
     });
 
-    // ----- bottom bar -----
+    // ----- barra inferior -----
     const ir = zonaIr();
     if (ir) {
         puntos(gr, 8, ww - 8, wh - M.botH + 1);
         boton(gr, ir.x, ir.y, ir.w, ir.h, hoverBtn === 'ir');
-        texto(gr, 'Jump to now playing', fTexto, TEXTO, ir.x + 4, ir.y, ir.w - 8, ir.h, true);
+        texto(gr, 'Ir a la canción actual', fTexto, TEXTO, ir.x + 4, ir.y, ir.w - 8, ir.h, true);
         if (duracion) {
             texto(gr, utils.FormatDuration(duracion), fNegrita, AZUL_OSCURO, ww * 0.35, ir.y - 3, ww * 0.3, 18, true);
-            texto(gr, 'Total length', fChico, TEXTO, ww * 0.35, ir.y + 15, ww * 0.3, 15, true);
+            texto(gr, 'Duración total', fChico, TEXTO, ww * 0.35, ir.y + 15, ww * 0.3, 15, true);
         }
     }
     gr.SetSmoothingMode(0);
 }
 
-// ---------- Buttons ----------
+// ---------- Botones ----------
 function dibujarBoton(gr, b) {
     const activo = hoverBtn === b.id;
     const gris = b.id !== 'nueva' && b.id !== 'mas' && pl() < 0;
-    gr.FillEllipse(b.x + 1, b.y + 2, b.d, b.d, RGB(95, 100, 108));          // dark rim
-    gr.FillEllipse(b.x, b.y, b.d, b.d, RGB(248, 249, 250));                // light edge
+    gr.FillEllipse(b.x + 1, b.y + 2, b.d, b.d, RGB(95, 100, 108));          // canto oscuro
+    gr.FillEllipse(b.x, b.y, b.d, b.d, RGB(248, 249, 250));                // filo claro
     gr.FillEllipse(b.x + 2, b.y + 2, b.d - 3, b.d - 3, activo ? RGB(206, 238, 252) : RGB(208, 212, 216));
     gr.FillEllipse(b.x + 5, b.y + 3, b.d - 11, b.d * 0.42, RGBA(255, 255, 255, 140));
     const c = gris ? RGB(172, 177, 182) : (activo ? RGB(0, 135, 195) : RGB(125, 130, 136));
@@ -327,13 +326,13 @@ function dibujarBoton(gr, b) {
     if (b.id === 'nueva') {
         linea(-5, 0, 5, 0);
         linea(0, -5, 0, 5);
-    } else if (b.id === 'renombrar') {          // pencil
+    } else if (b.id === 'renombrar') {          // lápiz
         linea(-3, 3, 5, -5, 4);
         gr.FillPolygon(c, 0, [cx - 6, cy + 6, cx - 5, cy + 2, cx - 2, cy + 5]);
     } else if (b.id === 'duplicar') {
         gr.DrawRect(cx - 6, cy - 6, 8, 8, 1.5, c);
         gr.DrawRect(cx - 2, cy - 2, 8, 8, 1.5, c);
-    } else if (b.id === 'borrar') {             // trash can
+    } else if (b.id === 'borrar') {             // papelera
         linea(-6, -4, 6, -4);
         linea(-2, -6, 2, -6);
         gr.DrawRect(cx - 4, cy - 2, 8, 8, 1.5, c);
@@ -347,20 +346,20 @@ function botonEn(x, y) {
     return b ? b.id : null;
 }
 
-// ---------- Playlist actions ----------
+// ---------- Acciones sobre las listas ----------
 function pedirNombre(mensaje, actual) {
     try {
-        const n = utils.InputBox(window.ID, mensaje, 'Wii Playlist', actual, true).trim();
+        const n = utils.InputBox(window.ID, mensaje, 'Lista Wii', actual, true).trim();
         return n || null;
     } catch (e) {
-        return null;          // the dialog was cancelled
+        return null;          // se canceló el cuadro de diálogo
     }
 }
 
 function accion(id, i, x, y) {
     const p = i === undefined ? pl() : i;
     if (id === 'nueva') {
-        const n = pedirNombre('New playlist name:', 'New Playlist');
+        const n = pedirNombre('Nombre de la nueva lista:', 'Nueva lista');
         if (n) plman.ActivePlaylist = plman.CreatePlaylist(plman.PlaylistCount, n);
     } else if (id === 'mas') {
         menuListas(p, x, y);
@@ -368,18 +367,18 @@ function accion(id, i, x, y) {
     } else if (p < 0) {
         return;
     } else if (id === 'renombrar') {
-        const n = pedirNombre('New name:', plman.GetPlaylistName(p));
+        const n = pedirNombre('Nuevo nombre:', plman.GetPlaylistName(p));
         if (n) plman.RenamePlaylist(p, n);
     } else if (id === 'duplicar') {
-        const n = pedirNombre('Name for the copy:', plman.GetPlaylistName(p) + ' (copy)');
+        const n = pedirNombre('Nombre de la copia:', plman.GetPlaylistName(p) + ' (copia)');
         if (n) plman.ActivePlaylist = plman.DuplicatePlaylist(p, n);
     } else if (id === 'borrar') {
-        // confirm with a menu to avoid deleting by accident
+        // confirma con un menú para evitar borrados accidentales
         const m = window.CreatePopupMenu();
-        m.AppendMenuItem(1, 1, 'Delete "' + plman.GetPlaylistName(p).replace(/&/g, '&&') + '"?');
+        m.AppendMenuItem(1, 1, '¿Borrar "' + plman.GetPlaylistName(p).replace(/&/g, '&&') + '"?');
         m.AppendMenuSeparator();
-        m.AppendMenuItem(0, 2, 'Yes, delete');
-        m.AppendMenuItem(0, 3, 'Cancel');
+        m.AppendMenuItem(0, 2, 'Sí, borrar');
+        m.AppendMenuItem(0, 3, 'Cancelar');
         if (m.TrackPopupMenu(x, y) === 2) plman.RemovePlaylistSwitch(p);
     }
     window.Repaint();
@@ -388,15 +387,15 @@ function accion(id, i, x, y) {
 function menuListas(p, x, y) {
     const m = window.CreatePopupMenu();
     const hay = p >= 0;
-    const si = c => (c ? 0 : 1);       // 1 = menu item disabled
-    m.AppendMenuItem(0, 1, 'New playlist...');
-    m.AppendMenuItem(si(hay), 2, 'Rename...');
-    m.AppendMenuItem(si(hay), 3, 'Duplicate...');
-    m.AppendMenuItem(si(hay), 4, 'Delete playlist');
+    const si = c => (c ? 0 : 1);       // 1 = opción desactivada
+    m.AppendMenuItem(0, 1, 'Nueva lista...');
+    m.AppendMenuItem(si(hay), 2, 'Cambiar nombre...');
+    m.AppendMenuItem(si(hay), 3, 'Duplicar...');
+    m.AppendMenuItem(si(hay), 4, 'Borrar lista');
     m.AppendMenuSeparator();
-    m.AppendMenuItem(si(p > 0), 5, 'Move left');
-    m.AppendMenuItem(si(hay && p < plman.PlaylistCount - 1), 6, 'Move right');
-    m.AppendMenuItem(si(hay), 7, 'Clear playlist');
+    m.AppendMenuItem(si(p > 0), 5, 'Mover a la izquierda');
+    m.AppendMenuItem(si(hay && p < plman.PlaylistCount - 1), 6, 'Mover a la derecha');
+    m.AppendMenuItem(si(hay), 7, 'Vaciar lista');
     const id = m.TrackPopupMenu(x, y);
     const simples = { 1: 'nueva', 2: 'renombrar', 3: 'duplicar', 4: 'borrar' };
     if (simples[id]) return accion(simples[id], p, x, y);
@@ -409,15 +408,15 @@ function menuListas(p, x, y) {
     recargar();
 }
 
-// ---------- Selection ----------
+// ---------- Selección ----------
 function seleccionar(i, mask) {
     const p = pl();
-    if (mask & 0x0004) {                     // Shift: range
+    if (mask & 0x0004) {                     // Mayús: seleccionar un rango
         const rango = [];
         for (let k = Math.min(ancla, i); k <= Math.max(ancla, i); k++) rango.push(k);
         plman.ClearPlaylistSelection(p);
         plman.SetPlaylistSelection(p, rango, true);
-    } else if (mask & 0x0008) {              // Ctrl: add or remove
+    } else if (mask & 0x0008) {              // Ctrl: añadir o quitar de la selección
         plman.SetPlaylistSelectionSingle(p, i, !plman.IsPlaylistItemSelected(p, i));
         ancla = i;
     } else {
@@ -429,7 +428,7 @@ function seleccionar(i, mask) {
     window.Repaint();
 }
 
-// card at position (x, y)
+// tarjeta en la posición (x, y)
 function filaEn(y, x) {
     if (y < M.ly + 6 || y >= M.ly + 6 + visibles() * M.fila) return -1;
     if (x !== undefined && (x < M.lx || x > M.lx + M.lw - 40)) return -1;
@@ -466,7 +465,7 @@ function zonaEn(x, y) {
     return o ? 'orden' + o.k : null;
 }
 
-// ---------- Mouse ----------
+// ---------- Ratón ----------
 function on_mouse_lbtn_down(x, y, mask) {
     if (y < M.topH) {
         const b = botonEn(x, y);
@@ -476,7 +475,7 @@ function on_mouse_lbtn_down(x, y, mask) {
         return;
     }
     const o = ordenes.find(z => dentro(z, x, y));
-    if (o) {                                   // sort
+    if (o) {                                   // ordenar
         if (total) {
             orden.dir = orden.col === o.k ? -orden.dir : 1;
             orden.col = o.k;
@@ -502,7 +501,7 @@ function on_mouse_lbtn_down(x, y, mask) {
 }
 
 function on_mouse_lbtn_dblclk(x, y, mask) {
-    if (y < M.topH) {             // double-click a tab: rename it
+    if (y < M.topH) {             // doble clic en una pestaña: cambiar su nombre
         if (botonEn(x, y)) return;
         const t = pestanas.find(p => x >= p.x && x <= p.x + p.w);
         if (t) accion('renombrar', t.i, x, y);
@@ -541,9 +540,9 @@ function on_mouse_leave() {
 
 function on_mouse_wheel(delta) { desplazar(-delta); }
 
-// right-click: standard foobar2000 menu
+// clic derecho: menú habitual de foobar2000
 function on_mouse_rbtn_up(x, y) {
-    if (y < M.topH) {            // right-click on the tabs
+    if (y < M.topH) {            // clic derecho en las pestañas
         const t = pestanas.find(p => x >= p.x && x <= p.x + p.w);
         menuListas(t ? t.i : pl(), x, y);
         return true;
@@ -561,11 +560,11 @@ function on_mouse_rbtn_up(x, y) {
     return true;
 }
 
-// ---------- Keyboard (turn on 'Grab focus' for this panel) ----------
+// ---------- Teclado (activa 'Grab focus' en el panel) ----------
 function on_key_down(tecla) {
-    if (tecla === 113) return accion('renombrar', undefined, 20, M.topH);   // F2: rename
+    if (tecla === 113) return accion('renombrar', undefined, 20, M.topH);   // F2: cambiar nombre
     if (!total) return;
-    if (tecla === 46) {                        // Del: remove the selected songs
+    if (tecla === 46) {                        // Supr: quitar las canciones seleccionadas
         plman.UndoBackup(pl());
         plman.RemovePlaylistSelection(pl(), false);
         return;
@@ -580,7 +579,7 @@ function on_key_down(tecla) {
     window.Repaint();
 }
 
-// ---------- Events ----------
+// ---------- Eventos ----------
 function recargar() { cargar(); window.Repaint(); }
 
 function on_playlist_switch() { cola = []; scroll = 0; hover = -1; ancla = 0; orden.col = -1; recargar(); }

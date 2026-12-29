@@ -1,14 +1,13 @@
-﻿// window.DefineScript('Wii Bar', {author: 'based on Volbar by T.P Wang'});
-// HOW TO CUSTOMIZE
-// - On-screen text: the only label is 'Nothing playing', in cargarCancion().
-// - Song info format: tfTitulo and tfArtista (foobar2000 title formatting).
-// - Colors: the C object below. Some shades are set directly in the drawing functions.
-// - Size limits: on_size(). Volume -/+ buttons only appear when the panel is at least 520 px wide.
-// - Variable and function names are in Spanish; renaming them is not needed to change any text.
+﻿// window.DefineScript('Barra Wii', {author: 'basado en Volbar de T.P Wang'});
+// CÓMO PERSONALIZARLO
+// - Textos: el único visible es 'Nada en reproducción', en cargarCancion().
+// - Datos de la canción: tfTitulo y tfArtista (formato de títulos de foobar2000).
+// - Colores: el objeto C. Algunos tonos están en las funciones de dibujo.
+// - Tamaños: on_size(). Los botones - y + solo aparecen con 520 px de ancho o más.
 include('docs/Flags.js');
 include('docs/Helpers.js');
 
-// ---------- Wii-style colors (edit the RGB values to re-theme the bar) ----------
+// ---------- Colores estilo Wii (cambia los valores RGB para cambiar el tema) ----------
 const C = {
     fondo:     RGB(230, 230, 231),
     raya:      RGB(244, 244, 245),
@@ -21,43 +20,43 @@ const C = {
     texto:     RGB(110, 114, 120)
 };
 
-// Wii font (install WiiRodin.ttf); falls back to Segoe UI if it is missing
+// Fuente de la Wii (instala WiiRodin.ttf); si no está, se usa Segoe UI
 const FUENTE = utils.CheckFont('Wii Rodin') ? 'Wii Rodin' : 'Segoe UI';
 
 let ww = 0, wh = 0;
 let g_font = gdi.Font('Segoe UI', 12, 0);
 let botones = [];
 let slider = { x: 0, y: 0, w: 0, h: 0, knob: 0 };
-let hover = null;       // button under the mouse
-let pulsado = null;     // button being held down
+let hover = null;       // botón bajo el puntero
+let pulsado = null;     // botón que se mantiene presionado
 let arrastrando = false;
 let seek = { x: 0, y: 0, w: 0, h: 0, knob: 0, tw: 0 };
-let buscando = false;   // true while dragging the seek bar
+let buscando = false;   // true mientras se arrastra la barra de avance
 let seekPos = 0;
-let info = null;        // cover art and title area (left side)
+let info = null;        // zona de portada y título (a la izquierda)
 let portada = null;
 let titulo = '', artista = '';
 let g_bold = gdi.Font('Segoe UI', 13, 1);
 const tfTitulo = fb.TitleFormat('%title%');
 const tfArtista = fb.TitleFormat('[%artist%]');
 
-// foobar2000 playback orders: 0 default, 1 repeat playlist, 2 repeat track, 3 to 6 shuffle/random
+// órdenes de foobar2000: 0 normal, 1 repetir lista, 2 repetir canción, 3 a 6 aleatorios
 const esAleatorio = () => plman.PlaybackOrder >= 3;
 
 function cargarCancion() {
     const m = fb.IsPlaying ? fb.GetNowPlaying() : null;
-    titulo = m ? tfTitulo.Eval() : 'Nothing playing';
+    titulo = m ? tfTitulo.Eval() : 'Nada en reproducción';
     artista = m ? tfArtista.Eval() : '';
     portada = null;
 }
 
-// ---------- Layout (sizes and positions) ----------
+// ---------- Distribución (tamaños y posiciones) ----------
 function on_size() {
     ww = window.Width;
     wh = window.Height;
     if (ww <= 0 || wh <= 0) return;
 
-    const dosFilas = wh >= 56;   // tall panel: buttons on top, seek bar below
+    const dosFilas = wh >= 56;   // panel alto: botones arriba y barra de avance abajo
     const d = Math.max(16, Math.floor(Math.min((dosFilas ? wh * 0.6 : wh - 6) / 1.2, ww / 18, 42)));
     const dPlay = Math.floor(d * 1.2);
     const dModo = Math.max(14, Math.floor(d * 0.85));
@@ -67,14 +66,14 @@ function on_size() {
     const tam = Math.max(10, Math.min(13, Math.floor(wh * (dosFilas ? 0.17 : 0.36))));
     g_font = gdi.Font(FUENTE, tam, 0);
     g_bold = gdi.Font(FUENTE, tam + 1, 1);
-    const tw = tam * 4;          // width reserved for each time label
+    const tw = tam * 4;          // ancho reservado para cada indicador de tiempo
 
     botones = [];
     const agregar = (id, x, size, cy) => {
         botones.push({ id: id, x: Math.floor(x), y: Math.floor(cy - size / 2), d: size });
     };
 
-    // --- volume (right side): speaker, -, slider, + ---
+    // --- volumen (derecha): bocina, -, barra, + ---
     const volW = Math.floor(Math.max(40, Math.min(110, ww * 0.11)));
     const conMasMenos = ww >= 520;
     const extra = conMasMenos ? (dModo + gap) * 2 : 0;
@@ -93,7 +92,7 @@ function on_size() {
     };
     if (conMasMenos) agregar('mas', slider.x + volW + knob / 2 + gap, dModo, wh / 2);
 
-    // --- playback controls (center) ---
+    // --- controles de reproducción (centro) ---
     const anchoBtns = dModo * 2 + d * 2 + dPlay + gap * 4;
     const cyBtn = dosFilas ? wh * 0.35 : wh / 2;
     const cySeek = dosFilas ? wh * 0.81 : wh / 2;
@@ -101,8 +100,8 @@ function on_size() {
     info = null;
 
     if (dosFilas) {
-        // wide panels can show the current song on the left
-        const hayInfo = false;   // change false to ww >= 700 to show it (only an empty cover box is drawn: no art is loaded)
+        // los paneles anchos pueden mostrar la canción a la izquierda
+        const hayInfo = false;   // cambia false por ww >= 700 para mostrarla (solo se dibuja un recuadro: no se carga la portada)
         const lado = hayInfo ? Math.floor(Math.max(finVol, Math.min(ww * 0.25, 320))) : gap;
         const derecha = hayInfo ? lado : finVol;
         const total = Math.floor(Math.min(Math.max(anchoBtns, ww - lado - derecha), 620));
@@ -115,7 +114,7 @@ function on_size() {
         seekX = x0 + tw;
         seekW = total - tw * 2;
     } else {
-        // single row: buttons first, then the seek bar
+        // una sola fila: primero los botones y luego la barra de avance
         xBtn = gap;
         seekX = xBtn + anchoBtns + gap + tw;
         seekW = ww - finVol - seekX - tw;
@@ -133,7 +132,7 @@ function on_size() {
     };
 }
 
-// ---------- Drawing ----------
+// ---------- Dibujo ----------
 function mezcla(a, b, t) {
     return RGB(
         Math.round(a[0] + (b[0] - a[0]) * t),
@@ -142,10 +141,10 @@ function mezcla(a, b, t) {
     );
 }
 
-// raised gray button, like the ones on the Wii Remote
+// botón gris en relieve, como los del control de Wii
 function disco(gr, x, y, d, presionado, resaltado) {
     gr.FillEllipse(x + 1.5, y + 2.5, d, d, RGBA(0, 0, 0, presionado ? 20 : 45));
-    // rim: dark normally, sunken while pressed
+    // canto: oscuro en reposo y hundido al presionar
     gr.FillEllipse(x, y, d, d, presionado ? RGB(105, 110, 116) : RGB(92, 96, 102));
     gr.FillEllipse(x, y, d - 1.5, d - 1.5, presionado ? RGB(150, 155, 160) : RGB(250, 251, 252));
     const base = d - 4, pasos = 8;
@@ -162,7 +161,7 @@ function disco(gr, x, y, d, presionado, resaltado) {
     if (resaltado) gr.DrawEllipse(x - 1, y - 1, d + 1, d + 1, 2, C.azul);
 }
 
-// button with a blue ring (used for play/pause)
+// botón con aro azul (reproducir y pausa)
 function aro(gr, x, y, d, presionado, resaltado) {
     if (resaltado) gr.FillEllipse(x - 4, y - 4, d + 8, d + 8, RGBA(52, 188, 238, 60));
     gr.FillEllipse(x + 1, y + 3, d, d, RGBA(0, 30, 60, 45));
@@ -173,7 +172,7 @@ function aro(gr, x, y, d, presionado, resaltado) {
     gr.DrawEllipse(x + g / 2, y + g / 2, d - g, d - g, g, C.azul);
 }
 
-// blue arrow, like the Wii Menu ones (dir: -1 left, 1 right)
+// flecha azul como las del Menú de Wii (dir: -1 izquierda, 1 derecha)
 function flecha(gr, b, dir, presionado, resaltado) {
     const crece = resaltado ? 1.1 : 1;
     const a = b.d * 0.4 * crece, l = b.d * 0.33 * crece;
@@ -186,17 +185,17 @@ function flecha(gr, b, dir, presionado, resaltado) {
     gr.DrawPolygon(RGB(20, 130, 190), 1.2, p);
 }
 
-// play triangle, pause, plus and minus
+// triángulo de reproducir, pausa, más y menos
 function icono(gr, b, desplaz) {
     const cx = b.x + b.d / 2 + desplaz;
     const cy = b.y + b.d / 2 + desplaz;
     const s = b.d * 0.2;
     if (b.id === 'play') {
-        if (fb.IsPlaying && !fb.IsPaused) {     // playing: show the pause icon
+        if (fb.IsPlaying && !fb.IsPaused) {     // reproduciendo: muestra el icono de pausa
             const bw = Math.max(3, s * 0.6);
             gr.FillSolidRect(cx - bw * 1.4, cy - s, bw, s * 2, C.icono);
             gr.FillSolidRect(cx + bw * 0.4, cy - s, bw, s * 2, C.icono);
-        } else {                                // stopped or paused: show the play icon
+        } else {                                // detenido o en pausa: muestra el icono de reproducir
             gr.FillPolygon(C.icono, 0, [cx - s * 0.6, cy - s, cx + s, cy, cx - s * 0.6, cy + s]);
         }
         return;
@@ -206,7 +205,7 @@ function icono(gr, b, desplaz) {
     if (b.id === 'mas') gr.FillSolidRect(cx - g / 2, cy - l, g, l * 2, C.icono);
 }
 
-// shuffle, repeat and speaker on a gray button; active ones look pressed and turn blue
+// aleatorio, repetir y bocina sobre botón gris; los activos se ven hundidos y en azul
 function iconoPlano(gr, b, resaltado, presionado) {
     const activo = (b.id === 'shuffle' && esAleatorio()) ||
                    (b.id === 'repeat' && (plman.PlaybackOrder === 1 || plman.PlaybackOrder === 2));
@@ -241,16 +240,16 @@ function iconoPlano(gr, b, resaltado, presionado) {
         linea(1, 0.55, -0.55, 0.55);
         punta(0.5, -0.55, 1);
         punta(-0.5, 0.55, -1);
-        if (plman.PlaybackOrder === 2) {     // repeat one track
+        if (plman.PlaybackOrder === 2) {     // repetir una sola canción
             gr.GdiDrawText('1', g_font, color, b.x + desp, b.y + desp, b.d, b.d,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
-    } else {                                 // speaker
+    } else {                                 // bocina
         gr.FillPolygon(color, 0, [
             cx - u, cy - u * 0.35, cx - u * 0.55, cy - u * 0.35, cx, cy - u * 0.85,
             cx, cy + u * 0.85, cx - u * 0.55, cy + u * 0.35, cx - u, cy + u * 0.35
         ]);
-        if (fb.Volume <= -100) {             // muted
+        if (fb.Volume <= -100) {             // silenciado
             linea(0.3, -0.35, 1, 0.35);
             linea(1, -0.35, 0.3, 0.35);
         } else {
@@ -260,7 +259,7 @@ function iconoPlano(gr, b, resaltado, presionado) {
     }
 }
 
-// small lights like the Wii Remote's: lit = option on
+// lucecitas como las del control: encendida = opción activa
 function luces(gr) {
     botones.forEach(b => {
         if (b.id !== 'shuffle' && b.id !== 'repeat') return;
@@ -278,13 +277,13 @@ function capsula(gr, x, y, w, h, color) {
 }
 
 function on_paint(gr) {
-    // striped background
+    // fondo a rayas
     gr.FillSolidRect(0, 0, ww, wh, C.fondo);
     for (let y = 0; y < wh; y += 6) {
         gr.FillSolidRect(0, y, ww, 3, C.raya);
     }
 
-    gr.SetSmoothingMode(4);   // antialiasing
+    gr.SetSmoothingMode(4);   // suavizado de bordes
 
     botones.forEach(b => {
         const presionado = pulsado === b.id && hover === b.id;
@@ -300,10 +299,10 @@ function on_paint(gr) {
     });
     luces(gr);
 
-    // volume
+    // volumen
     dibujarBarra(gr, slider, Math.max(0, Math.min(1, vol2pos(fb.Volume))), true, arrastrando);
 
-    // song progress
+    // avance de la canción
     const largo = fb.IsPlaying ? fb.PlaybackLength : 0;
     let actual = fb.IsPlaying ? fb.PlaybackTime : 0;
     if (buscando) actual = seekPos * largo;
@@ -357,7 +356,7 @@ function tiempo(seg) {
     return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss;
 }
 
-// ---------- Mouse ----------
+// ---------- Ratón ----------
 function botonEn(x, y) {
     const b = botones.find(b => {
         const r = b.d / 2;
@@ -397,7 +396,7 @@ function accion(id) {
     case 'shuffle':
         plman.PlaybackOrder = esAleatorio() ? 0 : 4;
         break;
-    case 'repeat':   // off -> playlist -> track -> off
+    case 'repeat':   // sin repetir -> lista -> canción -> sin repetir
         plman.PlaybackOrder = plman.PlaybackOrder === 1 ? 2 : (plman.PlaybackOrder === 2 ? 0 : 1);
         break;
     }
@@ -416,7 +415,7 @@ function on_mouse_lbtn_down(x, y) {
     window.Repaint();
 }
 
-// so that fast clicks are not lost
+// para que no se pierdan los clics rápidos
 function on_mouse_lbtn_dblclk(x, y) {
     on_mouse_lbtn_down(x, y);
 }
@@ -425,7 +424,7 @@ function on_mouse_lbtn_up(x, y) {
     if (pulsado && botonEn(x, y) === pulsado) accion(pulsado);
     if (buscando && sePuedeBuscar()) {
         moverSeek(x);
-        fb.PlaybackTime = seekPos * fb.PlaybackLength;   // jumps when the button is released
+        fb.PlaybackTime = seekPos * fb.PlaybackLength;   // salta a la posición al soltar el botón
     }
     buscando = false;
     pulsado = null;
@@ -445,7 +444,7 @@ function on_mouse_move(x, y) {
         return;
     }
     const nuevo = botonEn(x, y);
-    window.SetCursor(nuevo || enBarra(slider, x, y) || (sePuedeBuscar() && enBarra(seek, x, y)) ? 32649 : 32512);   // hand / arrow cursor
+    window.SetCursor(nuevo || enBarra(slider, x, y) || (sePuedeBuscar() && enBarra(seek, x, y)) ? 32649 : 32512);   // puntero de mano o de flecha
     if (nuevo !== hover) {
         hover = nuevo;
         window.Repaint();
@@ -457,7 +456,7 @@ function on_mouse_leave() {
     window.Repaint();
 }
 
-// mouse wheel: over the seek bar it skips 5 s (change both 5s below); elsewhere it changes the volume
+// rueda: sobre la barra de avance salta 5 s (cambia los dos 5 de abajo); en el resto, cambia el volumen
 let mouseX = 0, mouseY = 0;
 function on_mouse_wheel(delta) {
     if (sePuedeBuscar() && enBarra(seek, mouseX, mouseY)) {
@@ -469,7 +468,7 @@ function on_mouse_wheel(delta) {
     }
 }
 
-// ---------- foobar2000 events ----------
+// ---------- Eventos de foobar2000 ----------
 function actualizarCancion() { cargarCancion(); window.Repaint(); }
 
 function on_volume_change() { window.Repaint(); }

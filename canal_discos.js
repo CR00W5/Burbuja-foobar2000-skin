@@ -1,32 +1,31 @@
-﻿// window.DefineScript('Wii: discs and albums', {author: 'Wii style'});
-// HOW TO CUSTOMIZE
-// - On-screen text: search for ORDENES (sort menu), nombres (round buttons), 'Disc Channel',
-//   'Please insert a disc.' and 'Albums' (used in two places).
-// - 'All' is both the tile label and the start of its playlist name. If you rename it,
-//   also update 'All' in TODO, mosaico() and yaSuena().
-// - Playlist names: the panel Properties ('Main playlist name' and 'Playback playlist').
-// - Speed and effects: DURACION (transitions), VIAJE (cover pan), CURVA and LINEAS (CRT look),
-//   COLOR_BLOQUE, COLOR_PUNTA and BARRAS (visualizer).
-// - Variable and function names are in Spanish; renaming them is not needed to change any text.
+﻿// window.DefineScript('Wii: discos y álbumes', {author: 'estilo Wii'});
+// CÓMO PERSONALIZARLO
+// - Textos: busca ORDENES (menú para ordenar), nombres (botones redondos), 'Canal Disco',
+//   'Inserta un disco.' y 'Álbumes' (aparece en dos lugares).
+// - 'Todo' es la etiqueta de la casilla y el inicio del nombre de su lista. Si la cambias,
+//   actualízala en TODO, mosaico() y yaSuena().
+// - Nombres de listas: en las Propiedades del panel.
+// - Efectos: DURACION (transiciones), VIAJE (portada), CURVA y LINEAS (televisor),
+//   COLOR_BLOQUE, COLOR_PUNTA y BARRAS (visualizador).
 include('docs/Flags.js');
 include('docs/Helpers.js');
 
-// Wii font (install WiiRodin.ttf); falls back to Segoe UI if it is missing
+// Fuente de la Wii (instala WiiRodin.ttf); si no está, se usa Segoe UI
 const FUENTE = utils.CheckFont('Wii Rodin') ? 'Wii Rodin' : 'Segoe UI';
 
 const AZUL = RGB(52, 188, 238);
-let vista = window.GetProperty('Vista', 'discos');   // 'discos' (Disc Channel) or 'menu' (album grid)
+let vista = window.GetProperty('Vista', 'discos');   // 'discos' (Canal Disco) o 'menu' (cuadrícula de álbumes)
 let ignorarSoltar = false;
-let cambio = null;           // view transition: {antes: before, despues: after, t: progress, reloj: timer}
-const DURACION = 420;        // view transition length in milliseconds
+let cambio = null;           // transición entre vistas: {antes, despues, t: avance, reloj: temporizador}
+const DURACION = 420;        // duración de la transición en milisegundos
 
-// ==================== GLOSSY BUTTON ====================
+// ==================== BOTÓN CON BRILLO ====================
 function botonWii(gr, z, activo) {
     const R = z.h / 2, arco = Math.floor(R) - 1;
     const suave = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
     const mezcla = (a, b, t) => RGB(Math.round(a[0] + (b[0] - a[0]) * t),
         Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t));
-    // one horizontal strip clipped to the button shape, inset from the edge
+    // franja horizontal recortada a la forma del botón y separada del borde
     const fila = (j, margen, color) => {
         const dy = j + 0.5 - R, r = R - margen;
         if (Math.abs(dy) >= r) return;
@@ -35,7 +34,7 @@ function botonWii(gr, z, activo) {
     };
 
     gr.SetSmoothingMode(4);
-    if (activo) {   // blue glow around the button
+    if (activo) {   // resplandor azul exterior
         for (let c = 6; c >= 2; c -= 2) {
             gr.DrawRoundRect(z.x - c, z.y - c, z.w + c * 2, z.h + c * 2, arco + c, arco + c, 3, RGBA(52, 188, 238, 28));
         }
@@ -43,34 +42,34 @@ function botonWii(gr, z, activo) {
     gr.FillRoundRect(z.x, z.y + 3, z.w, z.h, arco, arco, RGBA(30, 40, 60, 40));
 
     gr.SetSmoothingMode(0);
-    for (let j = 0; j < z.h; j++) {      // white on top, bluish gray at the bottom
+    for (let j = 0; j < z.h; j++) {      // blanco arriba y gris azulado abajo
         const t = j / z.h;
         let color = mezcla(activo ? [252, 253, 254] : [214, 216, 218],
             activo ? [214, 226, 236] : [196, 198, 201], suave((t - 0.4) / 0.25));
-        if (t > 0.72) {                  // light bouncing off the base
+        if (t > 0.72) {                  // reflejo de luz en la base
             color = mezcla(activo ? [214, 226, 236] : [196, 198, 201],
                 activo ? [244, 250, 253] : [208, 210, 213], suave((t - 0.72) / 0.28));
         }
         fila(j, 0, color);
     }
-    // plastic shine on the top half
+    // brillo de plástico en la mitad superior
     const alto = Math.floor(z.h * 0.46);
     for (let j = 3; j < alto; j++) {
         fila(j, 5, RGBA(255, 255, 255, Math.round((activo ? 255 : 120) * (1 - 0.6 * j / alto))));
     }
     gr.SetSmoothingMode(4);
-    if (activo) {   // inner blue halo
+    if (activo) {   // halo azul interior
         gr.DrawRoundRect(z.x + 3, z.y + 3, z.w - 6, z.h - 6, arco - 3, arco - 3, 3, RGBA(110, 205, 242, 70));
     }
     gr.DrawRoundRect(z.x, z.y, z.w, z.h, arco, arco, 4, activo ? AZUL : RGB(178, 181, 186));
 }
 
-// ==================== VISUALIZER ====================
-// Wii style, shared by all three views (simulated movement: it does not read the audio)
+// ==================== VISUALIZADOR ====================
+// estilo Wii, compartido por las tres vistas (movimiento simulado: no lee el audio)
 const ondas = (() => {
-const COLOR_BLOQUE = RGBA(160, 190, 210, 70);    // block color; the last number is the opacity (0-255)
-const COLOR_PUNTA = RGBA(52, 188, 238, 105);     // color of the top block
-const BARRAS = 40;                               // number of columns
+const COLOR_BLOQUE = RGBA(160, 190, 210, 70);    // color de los bloques; el último número es la opacidad (0 a 255)
+const COLOR_PUNTA = RGBA(52, 188, 238, 105);     // color del bloque superior
+const BARRAS = 40;                               // número de columnas
 const niveles = new Array(BARRAS).fill(0);
 const metas = new Array(BARRAS).fill(0);
 let reloj = null, antes = 0, cambioMetas = 0, ultimoMenu = 0;
@@ -96,7 +95,7 @@ function mover(dt, suena) {
     return quedan;
 }
 
-// base: bottom edge; alto: maximum height; h: height of each block
+// base: borde inferior; alto: altura máxima; h: altura de cada bloque
 function dibujar(gr, base, alto, h) {
     const columna = window.Width / BARRAS;
     const w = Math.max(4, Math.floor(columna * 0.68));
@@ -113,7 +112,7 @@ function dibujar(gr, base, alto, h) {
     }
 }
 
-// stops by itself once the music stops and the bars have dropped
+// se detiene solo cuando para la música y las barras ya bajaron
 function animar() {
     if (reloj) return;
     antes = Date.now();
@@ -132,7 +131,7 @@ function animar() {
         if (cambio) return;
         const w = window.Width, h = window.Height, corte = Math.floor(h * 0.78);
         if (vista === 'discos') window.RepaintRect(0, 0, w, corte);
-        else if (vista === 'menu' && ahora - ultimoMenu >= 50) {     // the album grid is repainted less often
+        else if (vista === 'menu' && ahora - ultimoMenu >= 50) {     // la cuadrícula de álbumes se redibuja con menos frecuencia
             ultimoMenu = ahora;
             window.Repaint();
         }
@@ -142,30 +141,30 @@ function animar() {
 return { dibujar, animar };
 })();
 
-// ==================== ALBUM GRID ====================
+// ==================== CUADRÍCULA DE ÁLBUMES ====================
 const menu = (() => {
 
 const TEXTO = RGB(85, 90, 98);
-const LISTA_DEFAULT = window.GetProperty('Main playlist name', 'Default Playlist');
-const LISTA_SALIDA = window.GetProperty('Playback playlist', 'Wii Menu');
-const ORDENES = { manual: 'My order', artista: 'Artist', album: 'Album', anio: 'Year',
-                  reciente: 'Recently modified', azar: 'Random' };
+const LISTA_DEFAULT = window.GetProperty('Nombre de la lista principal', 'Default Playlist');
+const LISTA_SALIDA = window.GetProperty('Lista donde se reproduce', 'Menu Wii');
+const ORDENES = { manual: 'Mi orden', artista: 'Artista', album: 'Álbum', anio: 'Año',
+                  reciente: 'Modificados recientemente', azar: 'Aleatorio' };
 const tf = fb.TitleFormat('%album artist%^^%album%^^[%date%]^^[%last_modified%]');
 const tfPistas = fb.TitleFormat('%discnumber%|%tracknumber%|%title%');
 
 const fuente = 'default';
-const TODO = { todo: true, album: 'All', artista: 'Your whole library' };
+const TODO = { todo: true, album: 'Todo', artista: 'Toda tu biblioteca' };
 let modo = window.GetProperty('Orden', 'manual');
 let items = null;
-let todos = [], lista = [];      // todos: every album; lista: the ones shown
+let todos = [], lista = [];      // todos: todos los álbumes; lista: los que se muestran
 let filtro = '';
 let ww = 0, wh = 0, cols = 4, filas = 3, tw = 0, th = 0, gx = 0, gy = 0, x0 = 0, y0 = 0;
 let pagina = 0, sel = null, hover = -1;
 let mouseX = -1, mouseY = -1;
-let arrastre = null;             // album being dragged
+let arrastre = null;             // álbum que se está arrastrando
 let ultimoGiro = 0;
-let desliz = 0;                  // page slide animation, eases back to 0
-let zoom = 0;                    // growth of the hovered tile, 0 to 1
+let desliz = 0;                  // animación de cambio de página; vuelve poco a poco a 0
+let zoom = 0;                    // ampliación de la casilla señalada, de 0 a 1
 let animador = null, antes = 0;
 let cache = new Map(), cola = [], timer = null, mascara = null;
 let botones = [];
@@ -173,13 +172,13 @@ let fTexto, fNegrita, fFecha, fChico;
 
 let barraH = 12, pieH = 90;
 
-// settings for the faded albums on the sides
-const DIFUMINADO_LADO = 4;                        // higher = blurrier
-const TINTE_LADO = RGBA(52, 190, 237, 110);       // the last number is the strength of the blue tint
+// ajustes de los álbumes atenuados de los lados
+const DIFUMINADO_LADO = 4;                        // más alto = más borroso
+const TINTE_LADO = RGBA(52, 190, 237, 110);       // el último número es la intensidad del tinte azul
 const porPagina = () => cols * filas;
 const paginas = () => Math.max(1, Math.ceil(lista.length / porPagina()));
 
-// ---------- Albums ----------
+// ---------- Álbumes ----------
 function leerOrden() {
     try { return JSON.parse(window.GetProperty('MiOrden_' + fuente, '[]')); } catch (e) { return []; }
 }
@@ -223,7 +222,7 @@ function ordenar() {
             const j = Math.floor(Math.random() * (i + 1));
             [todos[i], todos[j]] = [todos[j], todos[i]];
         }
-    } else {                                   // 'My order' (your manual order)
+    } else {                                   // 'Mi orden' (tu orden manual)
         const pos = new Map(leerOrden().map((k, i) => [k, i]));
         const lugar = a => pos.has(a.clave) ? pos.get(a.clave) : 1e9;
         todos.sort((a, b) => lugar(a) - lugar(b));
@@ -251,19 +250,19 @@ function pistasDe(a) {
     return h;
 }
 
-// The playback playlist is renamed after the album being played.
-// Its name and track count are remembered so one of your own playlists is never emptied.
+// La lista de reproducción toma el nombre del álbum que suena.
+// Se guardan su nombre y número de canciones para no vaciar nunca una lista tuya.
 function listaDeSalida(nombreNuevo) {
     const anterior = window.GetProperty('UltimaLista', LISTA_SALIDA);
     const cuantas = window.GetProperty('UltimaListaCanciones', -1);
     let p = plman.FindPlaylist(anterior);
     if (p >= 0 && cuantas >= 0 && plman.PlaylistItemCount(p) !== cuantas) p = -1;
 
-    // if you already have a playlist with that name, ' (menu)' is added to the new one
+    // si ya tienes otra lista con ese nombre, se añade ' (menú)' al de la nueva
     let nombre = nombreNuevo, n = 1;
     let otra = plman.FindPlaylist(nombre);
     while (otra >= 0 && otra !== p) {
-        nombre = nombreNuevo + (n === 1 ? ' (menu)' : ' (menu ' + n + ')');
+        nombre = nombreNuevo + (n === 1 ? ' (menú)' : ' (menú ' + n + ')');
         n++;
         otra = plman.FindPlaylist(nombre);
     }
@@ -278,13 +277,13 @@ function reproducir(a) {
     reproducirPistas(a.album, pistasDe(a), true);
 }
 
-// is this album already playing (or paused)?
+// ¿este álbum ya está sonando o en pausa?
 function yaSuena(a) {
     if (!fb.IsPlaying) return false;
     if (a.todo) {
         const p = plman.PlayingPlaylist;
         return p >= 0 && plman.GetPlaylistName(p) === window.GetProperty('UltimaLista', LISTA_SALIDA) &&
-            plman.GetPlaylistName(p).indexOf('All') === 0;
+            plman.GetPlaylistName(p).indexOf('Todo') === 0;
     }
     const pista = fb.GetNowPlaying();
     if (!pista) return false;
@@ -294,7 +293,7 @@ function yaSuena(a) {
 
 function reproducirPistas(nombre, h, ordenado) {
     if (!ordenado) h.OrderByFormat(tfPistas, 1);
-    const p = listaDeSalida(nombre || 'No album');
+    const p = listaDeSalida(nombre || 'Sin álbum');
     plman.UndoBackup(p);
     plman.ClearPlaylist(p);
     plman.InsertPlaylistItems(p, 0, h);
@@ -303,7 +302,7 @@ function reproducirPistas(nombre, h, ordenado) {
     plman.ExecutePlaylistDefaultAction(p, 0);
 }
 
-// ---------- Cover art (loaded one at a time to avoid stutter) ----------
+// ---------- Portadas (se cargan una a una para evitar tirones) ----------
 function redondeado(g, x, y, w, h, r, color) { g.FillRoundRect(x, y, w, h, r, r, color); }
 
 function miniatura(a) {
@@ -325,14 +324,14 @@ function cargarUna() {
     let g = img.GetGraphics();
     g.SetInterpolationMode(7);
     g.FillSolidRect(0, 0, tw, th, RGB(236, 238, 241));
-    if (portada) {      // fill the tile, cropping the excess
+    if (portada) {      // llena la casilla y recorta lo que sobra
         const escala = Math.max(tw / portada.Width, th / portada.Height);
         const sw = tw / escala, sh = th / escala;
         g.DrawImage(portada, 0, 0, tw, th, (portada.Width - sw) / 2, (portada.Height - sh) / 2, sw, sh);
     }
     img.ReleaseGraphics(g);
     img.ApplyMask(mascara);
-    const suave = img.Clone(0, 0, tw, th);       // blurred copy for the sides
+    const suave = img.Clone(0, 0, tw, th);       // copia difuminada para los lados
     g = suave.GetGraphics();
     g.SetSmoothingMode(4);
     redondeado(g, 1, 1, tw - 3, th - 3, Math.max(2, Math.floor(Math.min(tw, th) * 0.14)), TINTE_LADO);
@@ -343,7 +342,7 @@ function cargarUna() {
     window.Repaint();
 }
 
-// ---------- Sizing ----------
+// ---------- Tamaño ----------
 function on_size() {
     ww = window.Width;
     wh = window.Height;
@@ -351,14 +350,14 @@ function on_size() {
     fTexto = gdi.Font(FUENTE, 13, 0);
     fNegrita = gdi.Font(FUENTE, 14, 0);
 
-    // Wii Menu style grid: 3 rows, with the neighboring pages peeking in
+    // cuadrícula como la del Menú de Wii: 3 filas y las páginas vecinas asomadas
     pieH = Math.max(70, Math.floor(wh * 0.275));
     const margen = Math.max(36, Math.floor(ww * 0.088)), alto = Math.max(40, wh - barraH - pieH);
     cols = 4;
     filas = 3;
     gx = Math.max(6, Math.round(ww * 0.02));
     gy = Math.max(4, Math.round(wh * 0.022));
-    const PROPORCION = 1.36;          // tile width / height ratio
+    const PROPORCION = 1.36;          // proporción ancho / alto de cada casilla
     th = Math.max(16, Math.floor(Math.min((alto - gy * 2) / 3,
         (ww - margen * 2 - gx * (cols - 1)) / cols / PROPORCION)));
     tw = Math.floor(th * PROPORCION);
@@ -377,7 +376,7 @@ function on_size() {
     cola = [];
     pagina = Math.max(0, Math.min(pagina, paginas() - 1));
 
-    // round buttons on the bottom shelf
+    // botones redondos de la repisa inferior
     const d = Math.floor(Math.min(pieH * 0.66, ww * 0.12));
     const by = wh - d - Math.floor(pieH * 0.08);
     botones = [['discos', 12], ['tele', 24 + d], ['orden', ww - 20 - d * 2], ['buscar', ww - 12 - d]]
@@ -386,7 +385,7 @@ function on_size() {
     fChico = gdi.Font(FUENTE, Math.max(9, Math.floor(d * 0.2)), 1);
 }
 
-// ---------- Drawing ----------
+// ---------- Dibujo ----------
 function texto(gr, t, f, color, x, y, w, h) {
     if (w > 4) gr.GdiDrawText(t, f, color, x, y, w, h,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -396,7 +395,7 @@ function posicion(n) {
     return { x: x0 + (n % cols) * (tw + gx), y: y0 + Math.floor(n / cols) * (th + gy) };
 }
 
-// lado: 0 = on the current page, 1 = off page (bluish and blurred)
+// lado: 0 = en la página actual, 1 = fuera (azulado y difuminado)
 function mosaico(gr, a, x, y, resaltado, extra, lado) {
     const l = lado || 0;
     const e = extra || 0;
@@ -405,17 +404,17 @@ function mosaico(gr, a, x, y, resaltado, extra, lado) {
     y -= (h - th) / 2;
     const r = Math.max(2, Math.floor(Math.min(w, h) * 0.14));
     redondeado(gr, x + 2, y + 3, w - 2, h - 2, r, RGBA(0, 0, 0, 35));
-    if (!a) {                                     // empty slot
+    if (!a) {                                     // casilla vacía
         redondeado(gr, x, y, w - 2, h - 2, r, RGB(220, 222, 226));
         for (let k = 6; k < h - 6; k += 5) gr.FillSolidRect(x + 4, y + k, w - 10, 2, RGB(227, 229, 232));
         texto(gr, 'Wii', fNegrita, RGB(196, 200, 206), x, y, w, h);
-    } else if (a.todo) {                          // the All tile: your whole library
+    } else if (a.todo) {                          // casilla Todo: toda tu biblioteca
         redondeado(gr, x, y, w - 2, h - 2, r, RGB(52, 188, 238));
         redondeado(gr, x + 3, y + 3, w - 8, h * 0.45, r, RGBA(255, 255, 255, 70));
         const d = h * 0.34, cx = x + w / 2, cy = y + h * 0.38;
         gr.FillEllipse(cx - d / 2, cy - d / 2, d, d, RGB(255, 255, 255));
         gr.FillPolygon(AZUL, 0, [cx - d * 0.14, cy - d * 0.22, cx + d * 0.24, cy, cx - d * 0.14, cy + d * 0.22]);
-        texto(gr, 'All', fNegrita, RGB(255, 255, 255), x, y + h * 0.6, w, h * 0.3);
+        texto(gr, 'Todo', fNegrita, RGB(255, 255, 255), x, y + h * 0.6, w, h * 0.3);
     } else {
         const m = miniatura(a);
         if (m) {
@@ -424,10 +423,10 @@ function mosaico(gr, a, x, y, resaltado, extra, lado) {
         }
         else redondeado(gr, x, y, w - 2, h - 2, r, RGB(236, 238, 241));
         if (!m || !m.hay) texto(gr, a.album, fTexto, TEXTO, x + 6, y, w - 12, h);
-        // screen glare
+        // brillo de pantalla
         gr.FillEllipse(x + w * 0.08, y + 2, w * 0.84, h * 0.28, RGBA(255, 255, 255, 30));
     }
-    if (l > 0) {      // light veil with a touch of blue
+    if (l > 0) {      // velo claro con un toque de azul
         redondeado(gr, x, y, w - 2, h - 2, r, RGBA(190, 228, 248, Math.round(90 * l)));
     }
     gr.DrawRoundRect(x, y, w - 2, h - 2, r, r, resaltado ? 4 : 2, resaltado ? AZUL : RGB(Math.round(168 - 38 * l), Math.round(174 + 24 * l), Math.round(182 + 44 * l)));
@@ -450,14 +449,14 @@ function on_paint(gr) {
 
     const inicio = pagina * porPagina();
     const moviendo = arrastre && arrastre.activo ? arrastre.album : null;
-    // columns run edge to edge: those outside the page
-    // hold the previous and next albums
-    const paso = tw + gx, corr = desliz * cols;      // horizontal shift, in columns
+    // las columnas van de orilla a orilla: las que quedan fuera de la página
+    // contienen los álbumes anteriores y siguientes
+    const paso = tw + gx, corr = desliz * cols;      // desplazamiento horizontal, en columnas
     const primera = Math.floor(-x0 / paso - corr) - 1;
     const ultima = Math.ceil((ww - x0) / paso - corr);
     const columnas = [];
     for (let c = primera; c <= ultima; c++) columnas.push(c);
-    // ordered from the center out, so the visible page loads first
+    // del centro hacia fuera, para que la página visible cargue primero
     columnas.sort((a, b) => Math.abs(a - (cols - 1) / 2) - Math.abs(b - (cols - 1) / 2));
     columnas.forEach(c => {
         const salto = Math.floor(c / cols), col = c - salto * cols;
@@ -466,8 +465,8 @@ function on_paint(gr) {
         const lado = Math.min(1, Math.max(0, -donde, donde - (cols - 1)));
         for (let f = 0; f < filas; f++) {
             const n = f * cols + col;
-            if (n === hover && !desliz && !salto) continue;   // drawn last, on top
-            // empty slots before the first album and after the last one
+            if (n === hover && !desliz && !salto) continue;   // se dibuja al final, por encima del resto
+            // huecos antes del primer álbum y después del último
             const a = num < 0 ? undefined : lista[num * porPagina() + n];
             mosaico(gr, a === moviendo ? null : a, x0 + Math.round(donde * paso), y0 + f * (th + gy),
                 a && a === sel, 0, lado);
@@ -483,11 +482,11 @@ function on_paint(gr) {
     if (pagina > 0) flecha(gr, 17, -1);
     if (pagina < paginas() - 1) flecha(gr, ww - 17, 1);
 
-    // album name bubble, like on the Wii Menu
+    // globo con el nombre del álbum, como en el Menú de Wii
     const a = hover >= 0 ? lista[inicio + hover] : null;
     if (a && !moviendo && !desliz) {
         const p = posicion(hover);
-        const t = a.todo ? 'Play your whole library' : a.album + '  /  ' + a.artista;
+        const t = a.todo ? 'Reproducir toda tu biblioteca' : a.album + '  /  ' + a.artista;
         const w = Math.min(ww - 12, gr.CalcTextWidth(t, fNegrita) + 26);
         const x = Math.max(6, Math.min(ww - w - 6, p.x + tw / 2 - w / 2));
         const y = p.y + th - 14;
@@ -500,7 +499,7 @@ function on_paint(gr) {
 
 }
 
-// gray shelf with a blue curve, round buttons and the album counter
+// repisa gris con curva azul, botones redondos y contador de álbumes
 function repisa(gr) {
     const arriba = wh - pieH, abajo = arriba + Math.floor(pieH * 0.34);
     const suave = t => t * t * (3 - 2 * t);
@@ -520,7 +519,7 @@ function repisa(gr) {
         gr.DrawLine(a[0], a[1], b[0], b[1], 3, AZUL);
     }
 
-    const nombres = { discos: 'Discs', tele: 'Playing', orden: 'Sort', buscar: filtro ? 'Clear' : 'Search' };
+    const nombres = { discos: 'Discos', tele: 'Sonando', orden: 'Ordenar', buscar: filtro ? 'Quitar' : 'Buscar' };
     botones.forEach(b => {
         const d = b.w;
         gr.FillEllipse(b.x, b.y + 3, d, d, RGBA(0, 30, 60, 45));
@@ -531,15 +530,15 @@ function repisa(gr) {
         texto(gr, nombres[b.id], fChico, TEXTO, b.x + 3, b.y, d - 6, d);
     });
 
-    // counter: hovered album (or last one on the page) / total
-    const fijos = filtro ? 0 : 1;                     // the All tile is not counted
+    // contador: álbum señalado (o el último de la página) / total
+    const fijos = filtro ? 0 : 1;                     // la casilla Todo no cuenta
     const total = lista.length - fijos;
     const i = pagina * porPagina() + (hover >= 0 ? hover : porPagina() - 1);
     const n = Math.max(total ? 1 : 0, Math.min(total, i + 1 - fijos));
     texto(gr, n + ' / ' + total, fFecha, TEXTO, 0, wh - pieH * 0.48, ww, pieH * 0.34);
 }
 
-// ---------- Animation ----------
+// ---------- Animación ----------
 function animarMenu() {
     if (animador) return;
     antes = Date.now();
@@ -558,7 +557,7 @@ function animarMenu() {
     }, 15);
 }
 
-// ---------- Interaction ----------
+// ---------- Interacción ----------
 function indiceEn(x, y) {
     for (let n = 0; n < porPagina(); n++) {
         const p = posicion(n);
@@ -584,7 +583,7 @@ function menuOrden(x, y) {
     claves.forEach((k, i) => m.AppendMenuItem(0, i + 1, ORDENES[k]));
     m.CheckMenuRadioItem(1, claves.length, claves.indexOf(modo) + 1);
     m.AppendMenuSeparator();
-    m.AppendMenuItem(0, 20, 'Save current view as "My order"');
+    m.AppendMenuItem(0, 20, 'Guardar la vista actual como "Mi orden"');
     const id = m.TrackPopupMenu(x, y);
     if (id >= 1 && id <= claves.length) {
         modo = claves[id - 1];
@@ -602,7 +601,7 @@ function menuOrden(x, y) {
 function pulsar(id, x, y) {
     if (id === 'discos') return cambiarVista('discos');
     if (id === 'orden') return menuOrden(x, y);
-    if (id === 'tele') {     // opens the large view without changing what is playing
+    if (id === 'tele') {     // abre la vista grande sin cambiar lo que suena
         const a = api.albumSonando() || sel || todos[0];
         if (!a) return;
         canal.abrir(a);
@@ -611,7 +610,7 @@ function pulsar(id, x, y) {
     if (id === 'buscar') {
         if (filtro) filtro = '';
         else {
-            try { filtro = utils.InputBox(window.ID, 'Artist or album:', 'Search', '', true).trim(); }
+            try { filtro = utils.InputBox(window.ID, 'Artista o álbum:', 'Buscar', '', true).trim(); }
             catch (e) { return; }
         }
         pagina = 0;
@@ -639,12 +638,12 @@ function on_mouse_move(x, y) {
     if (arrastre) {
         arrastre.x = x;
         arrastre.y = y;
-        // dragging only works in 'My order' with no search active
+        // solo se puede arrastrar en 'Mi orden' y sin búsqueda activa
         if (modo === 'manual' && !filtro && !arrastre.album.todo && Math.abs(x - arrastre.ox) + Math.abs(y - arrastre.oy) > 8) {
             arrastre.activo = true;
         }
         if (arrastre.activo) {
-            // dragging near an edge turns the page
+            // al arrastrar cerca de una orilla se cambia de página
             if ((x < 30 || x > ww - 30) && Date.now() - ultimoGiro > 700) {
                 ultimoGiro = Date.now();
                 cambiarPagina(x < 30 ? -1 : 1);
@@ -662,7 +661,7 @@ function on_mouse_lbtn_up(x, y) {
         const n = indiceEn(x, y);
         if (n >= 0) {
             const de = todos.indexOf(arrastre.album);
-            const a = Math.max(0, Math.min(todos.length - 1, pagina * porPagina() + n - 1));   // -1 accounts for the All tile
+            const a = Math.max(0, Math.min(todos.length - 1, pagina * porPagina() + n - 1));   // el -1 compensa la casilla Todo
             if (de >= 0 && de !== a) {
                 todos.splice(a, 0, todos.splice(de, 1)[0]);
                 guardarOrden();
@@ -700,7 +699,7 @@ function on_mouse_rbtn_up(x, y) {
 function on_mouse_wheel(delta) { cambiarPagina(-delta); }
 function on_mouse_leave() { hover = -1; mouseX = mouseY = -1; window.Repaint(); }
 
-// ---------- Events ----------
+// ---------- Eventos ----------
 function recargar() { arrastre = null; sel = null; cargar(); window.Repaint(); }
 function cambioDeCanciones(p) { if (p === listaPrincipal()) recargar(); }
 function esSalida(p) {
@@ -715,7 +714,7 @@ const api = {
     on_mouse_lbtn_dblclk, on_mouse_rbtn_up, on_mouse_wheel, on_mouse_leave,
     cambioDeCanciones, esSalida, listaPrincipal, reproducirPistas, reproducir, yaSuena,
     albumes: () => todos,
-    // album of the current song, whichever playlist it comes from
+    // álbum de la canción actual, sin importar de qué lista venga
     albumSonando: () => {
         const pista = fb.IsPlaying ? fb.GetNowPlaying() : null;
         if (!pista) return null;
@@ -732,37 +731,37 @@ const api = {
 return api;
 })();
 
-// ==================== DISC CHANNEL ====================
+// ==================== CANAL DISCO ====================
 const discos = (() => {
 
 let ww = 0, wh = 0, D = 0;
-let albumes = [];      // one entry per album in the active playlist
-let sel = 0;           // disc in the center
-let desliz = 0;        // slide animation, eases back to 0
+let albumes = [];      // un elemento por álbum de la lista activa
+let sel = 0;           // disco central
+let desliz = 0;        // animación de deslizamiento; vuelve poco a poco a 0
 let angulo = 0;
 let timer = null;
-let antes = 0;          // time of the previous frame
-let cache = new Map(); // first track index -> {disc, reflection}
-let cola = [], carga = null;   // discs waiting to be prepared
-let pistas = null;             // tracks of the playlist shown
-let firma = '';                // detects changes in albums or track order
+let antes = 0;          // hora del fotograma anterior
+let cache = new Map(); // índice de la primera canción -> {disco, reflejo}
+let cola = [], carga = null;   // discos pendientes de preparar
+let pistas = null;             // canciones de la lista mostrada
+let firma = '';                // detecta cambios en los álbumes o en el orden
 let zonas = {};
 let fTitulo, fCabecera, fBoton;
 
-// settings for the discs on the sides
-const DIFUMINADO = 2;                        // higher = blurrier
-const TINTE_WII = RGBA(52, 190, 237, 50);    // the last number is the strength of the blue tint
+// ajustes de los discos de los lados
+const DIFUMINADO = 2;                        // más alto = más borroso
+const TINTE_WII = RGBA(52, 190, 237, 50);    // el último número es la intensidad del tinte azul
 
 const tfClave = fb.TitleFormat('%album%');
 const tfOrden = fb.TitleFormat('$num(%discnumber%,3)$num(%tracknumber%,4)');
-let porAlbum = new Map();   // album name -> disc number
-let listaVista = null;      // name of the playlist the discs show
+let porAlbum = new Map();   // nombre del álbum -> número de disco
+let listaVista = null;      // nombre de la lista que muestran los discos
 
-// colors of the bottom stripes (same as the strip in the large view)
+// colores de las rayas inferiores (iguales a los de la vista grande)
 const RAYA_OSCURA = RGB(232, 233, 235);
 const RAYA_CLARA = RGB(244, 245, 246);
 
-// ---------- Albums of the active playlist ----------
+// ---------- Álbumes de la lista activa ----------
 function cargarAlbumes() {
     const elegido = albumes[sel] ? albumes[sel].artista : null;
     albumes = [];
@@ -778,7 +777,7 @@ function cargarAlbumes() {
     const orden = tfOrden.EvalWithMetadbs(pistas);
     firma = claves.join('\n') + '\n' + orden.join('\n');
 
-    // one disc per album, even if its tracks are apart in the playlist
+    // un disco por álbum, aunque sus canciones estén separadas en la lista
     const porNombre = new Map();
     claves.forEach((c, i) => {
         let d = porNombre.get(c);
@@ -786,25 +785,25 @@ function cargarAlbumes() {
             const p = c.split('^^');
             d = { inicio: i, orden: orden[i], artista: p[0], titulo: p[1] || '', pistas: [] };
             porNombre.set(c, d);
-        } else if (orden[i] < d.orden) {   // playback starts at track 1
+        } else if (orden[i] < d.orden) {   // la reproducción empieza en la pista 1
             d.inicio = i;
             d.orden = orden[i];
         }
         d.pistas.push(i);
     });
 
-    // alphabetical by album name; unnamed ones go last
+    // orden alfabético por álbum; los que no tienen nombre van al final
     albumes = Array.from(porNombre.values()).sort((x, y) =>
         (x.artista === '?') - (y.artista === '?') ||
         x.artista.localeCompare(y.artista, undefined, { numeric: true, sensitivity: 'base' }));
     albumes.forEach((d, n) => porAlbum.set(d.artista, n));
 
-    // stay on the same disc if the playlist changes
+    // conserva el mismo disco si la lista cambia
     const mismo = albumes.findIndex(d => d.artista === elegido);
     sel = mismo >= 0 ? mismo : Math.max(0, Math.min(sel, albumes.length - 1));
 }
 
-// disc of the album now playing (-1 if it is not there)
+// disco del álbum que está sonando (-1 si no está)
 function albumSonando() {
     if (!fb.IsPlaying) return -1;
     const pista = fb.GetNowPlaying();
@@ -813,8 +812,8 @@ function albumSonando() {
     return n === undefined ? -1 : n;
 }
 
-// the discs show the active playlist; if that is the one the album grid
-// creates for playback, they keep showing the previous one
+// los discos muestran la lista activa; si es la que la cuadrícula
+// crea para reproducir, siguen mostrando la anterior
 function listaDeDiscos() {
     const activa = plman.ActivePlaylist;
     if (activa >= 0 && !menu.esSalida(activa)) listaVista = plman.GetPlaylistName(activa);
@@ -822,12 +821,12 @@ function listaDeDiscos() {
     return p >= 0 ? p : menu.listaPrincipal();
 }
 
-// ---------- Building a disc from the cover art ----------
-// returns the disc if it is ready; otherwise adds it to the queue
+// ---------- Creación del disco a partir de la portada ----------
+// devuelve el disco si está listo; si no, lo añade a la cola
 function obtenerDisco(i) {
     const a = albumes[i];
     const r = cache.get(a.inicio);
-    if (r) {                       // recently used entries move to the end
+    if (r) {                       // lo usado recientemente pasa al final
         cache.delete(a.inicio);
         cache.set(a.inicio, r);
         return r;
@@ -843,7 +842,7 @@ function pararCarga() {
     cola = [];
 }
 
-// one per tick, nearest to the center first
+// uno por ciclo, empezando por el más cercano al centro
 function cargarUno() {
     if (vista !== 'discos' || !cola.length) return pararCarga();
     const lejos = a => Math.abs(albumes.indexOf(a) - sel);
@@ -864,14 +863,14 @@ function crearDisco(a) {
         const l = Math.min(portada.Width, portada.Height);
         g.DrawImage(portada, 0, 0, D, D, (portada.Width - l) / 2, (portada.Height - l) / 2, l, l);
     }
-    // center of the disc
+    // centro del disco
     const aro = (t, color) => g.FillEllipse((D - D * t) / 2, (D - D * t) / 2, D * t, D * t, color);
     const linea = (t, grosor, color) => g.DrawEllipse((D - D * t) / 2, (D - D * t) / 2, D * t, D * t, grosor, color);
-    aro(0.25, RGBA(245, 247, 249, 235));      // white center ring
+    aro(0.25, RGBA(245, 247, 249, 235));      // anillo blanco central
     linea(0.25, 2, RGB(178, 184, 192));
-    aro(0.13, RGB(236, 238, 241));            // center hole
+    aro(0.13, RGB(236, 238, 241));            // agujero central
     linea(0.13, 2, RGB(170, 176, 185));
-    linea(0.975, Math.max(2, D * 0.018), RGBA(255, 255, 255, 190));   // rim
+    linea(0.975, Math.max(2, D * 0.018), RGBA(255, 255, 255, 190));   // borde
     img.ReleaseGraphics(g);
 
     const mascara = gdi.CreateImage(D, D);
@@ -883,9 +882,9 @@ function crearDisco(a) {
     img.ApplyMask(mascara);
 
     const reflejo = img.Clone(0, 0, D, D);
-    reflejo.RotateFlip(6);   // flipped vertically
+    reflejo.RotateFlip(6);   // volteado vertical
 
-    // slightly blue, blurred copy for the sides
+    // copia difuminada y ligeramente azul para los lados
     const suave = img.Clone(0, 0, D, D);
     g = suave.GetGraphics();
     g.SetSmoothingMode(4);
@@ -895,12 +894,12 @@ function crearDisco(a) {
     const suaveReflejo = suave.Clone(0, 0, D, D);
     suaveReflejo.RotateFlip(6);
 
-    if (cache.size >= 30) cache.delete(cache.keys().next().value);   // drop the least recently used
+    if (cache.size >= 30) cache.delete(cache.keys().next().value);   // descarta el menos usado
     const r = { disco: img, reflejo: reflejo, suave: suave, suaveReflejo: suaveReflejo };
     cache.set(a.inicio, r);
 }
 
-// ---------- Sizing ----------
+// ---------- Tamaño ----------
 function on_size() {
     ww = window.Width;
     wh = window.Height;
@@ -926,8 +925,8 @@ function on_size() {
     };
 }
 
-// ---------- Drawing ----------
-// blue gradient: light at the top (t = 0), deep at the bottom (t = 1)
+// ---------- Dibujo ----------
+// degradado azul: claro arriba (t = 0), intenso abajo (t = 1)
 function azulEn(t) {
     return RGB(Math.round(135 - 115 * t), Math.round(220 - 65 * t), Math.round(250 - 35 * t));
 }
@@ -940,7 +939,7 @@ function textoCentrado(gr, t, fuente, color, x, y, w, h) {
         DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
-// blue header bar with a curved tab, shine and shadow
+// barra azul superior con pestaña curva, brillo y sombra
 function cabecera(gr, cab) {
     const x1 = ww * 0.65, x2 = ww * 0.77;
     const franja = Math.floor(cab * 0.42);
@@ -948,11 +947,11 @@ function cabecera(gr, cab) {
 
     gr.SetSmoothingMode(0);
     for (let y = 0; y < cab; y++) {
-        // inverse of the smooth curve 3s^2 - 2s^3
+        // inversa de la curva suave 3s² - 2s³
         const s = y < franja ? 0 : 0.5 - Math.sin(Math.asin(1 - 2 * (y - franja) / alto) / 3);
         const inicio = y < franja ? 0 : x1 + (x2 - x1) * s;
         gr.FillSolidRect(inicio, y, ww - inicio, 1, azulEn(y / cab));
-        if (y < cab * 0.45) {   // plastic-like shine
+        if (y < cab * 0.45) {   // brillo tipo plástico
             gr.FillSolidRect(inicio, y, ww - inicio, 1, RGBA(255, 255, 255, Math.round(85 * (1 - y / (cab * 0.45)))));
         }
     }
@@ -969,13 +968,13 @@ function cabecera(gr, cab) {
             gr.DrawLine(pts[n - 1][0], pts[n - 1][1] + dy, pts[n][0], pts[n][1] + dy, grosor, color);
         }
     };
-    for (let c = 7; c >= 2; c--) linea(c, 2, RGBA(20, 70, 110, (8 - c) * 6));   // shadow
+    for (let c = 7; c >= 2; c--) linea(c, 2, RGBA(20, 70, 110, (8 - c) * 6));   // sombra
     linea(0, 3, RGB(30, 160, 215));
     linea(-2, 1, RGBA(255, 255, 255, 190));
 
-    // title with shadow
-    textoCentrado(gr, 'Disc Channel', fCabecera, RGBA(0, 60, 100, 130), x2 + 1, 2, ww - x2, cab);
-    textoCentrado(gr, 'Disc Channel', fCabecera, RGB(255, 255, 255), x2, 0, ww - x2, cab);
+    // título con sombra
+    textoCentrado(gr, 'Canal Disco', fCabecera, RGBA(0, 60, 100, 130), x2 + 1, 2, ww - x2, cab);
+    textoCentrado(gr, 'Canal Disco', fCabecera, RGB(255, 255, 255), x2, 0, ww - x2, cab);
 }
 
 function on_paint(gr) {
@@ -983,7 +982,7 @@ function on_paint(gr) {
     const cab = Math.floor(wh * 0.12);
     const barra = Math.floor(wh * 0.78);
 
-    // white to gray background
+    // fondo de blanco a gris
     degradado(gr, 0, 0, ww, barra, RGB(255, 255, 255), RGB(218, 221, 226));
 
     gr.SetSmoothingMode(0);
@@ -991,7 +990,7 @@ function on_paint(gr) {
     cabecera(gr, cab);
 
     gr.SetSmoothingMode(4);
-    // discs
+    // discos
     const cy = Math.floor(wh * 0.37);
     const paso = ww * 0.31;
     const sonando = albumSonando();
@@ -1009,42 +1008,42 @@ function on_paint(gr) {
         const giro = i === sonando ? angulo : 0;
         const yr = Math.round(cy + D / 2 + wh * 0.015);
 
-        // soft layered shadow
+        // sombra suave en capas
         for (let c = 5; c >= 1; c--) {
             gr.FillEllipse(x - c, y - c + D * 0.03, tam + c * 2, tam + c * 2, RGBA(30, 40, 60, 9));
         }
-        // shadow on the floor
+        // sombra sobre el suelo
         for (let c = 3; c >= 1; c--) {
             gr.FillEllipse(x + tam * 0.08 - c * 4, yr - 5 - c, tam * 0.84 + c * 8, 6 + c * 2, RGBA(30, 40, 60, 14));
         }
         if (img) {
-            // 0 in the center, 1 on the sides: fades gradually while sliding
+            // 0 en el centro, 1 a los lados: se atenúa poco a poco al deslizar
             const lado = Math.min(1, Math.abs(p));
             if (lado < 1) gr.DrawImage(img.disco, x, y, tam, tam, 0, 0, D, D, giro);
             if (lado > 0) gr.DrawImage(img.suave, x, y, tam, tam, 0, 0, D, D, giro, Math.round(255 * lado));
             gr.DrawEllipse(x, y, tam - 1, tam - 1, 2, RGB(160, 167, 176));
-            // the reflection spins with the disc, mirrored
+            // el reflejo gira con el disco, en sentido inverso como en un espejo
             gr.DrawImage(lado < 0.5 ? img.reflejo : img.suaveReflejo, x, yr, tam, tam, 0, 0, D, D, (360 - giro) % 360, 40);
-        } else {            // still loading
+        } else {            // todavía cargando
             gr.FillEllipse(x, y, tam - 1, tam - 1, RGB(214, 217, 222));
         }
         zonas.discos.push({ i: i, x: x, y: y, w: t, h: t });
     }
     gr.SetSmoothingMode(0);
 
-    // album title over the reflection
+    // título del álbum sobre el reflejo
     const a = albumes[sel];
-    const titulo = a ? [a.titulo, a.artista].filter(v => v && v !== '?').join('  /  ') || 'Untitled'
-                     : 'Please insert a disc.';
+    const titulo = a ? [a.titulo, a.artista].filter(v => v && v !== '?').join('  /  ') || 'Sin nombre'
+                     : 'Inserta un disco.';
     textoCentrado(gr, titulo, fTitulo, RGB(90, 94, 100), ww * 0.05, wh * 0.675, ww * 0.9, wh * 0.105);
 
-    // striped bottom bar
+    // barra inferior a rayas
     gr.FillSolidRect(0, barra, ww, wh - barra, RAYA_OSCURA);
     for (let y = Math.ceil(barra / 5) * 5 + 3; y < wh; y += 5) gr.FillSolidRect(0, y, ww, 2, RAYA_CLARA);
     gr.FillSolidRect(0, barra, ww, 3, RGB(160, 165, 172));
     gr.FillSolidRect(0, barra + 3, ww, 2, RGB(250, 250, 250));
 
-    // button and arrows
+    // botón y flechas
     gr.SetSmoothingMode(4);
     botonWii(gr, zonas.actual, true);
     const flecha = (z, dir, activa) => {
@@ -1066,11 +1065,11 @@ function on_paint(gr) {
     gr.SetSmoothingMode(0);
 
     const b = zonas.actual;
-    textoCentrado(gr, 'Albums', fBoton, RGB(80, 84, 90), b.x, b.y, b.w, b.h);
+    textoCentrado(gr, 'Álbumes', fBoton, RGB(80, 84, 90), b.x, b.y, b.w, b.h);
 }
 
-// ---------- Animation ----------
-// a single timer slides the discs and spins the one playing
+// ---------- Animación ----------
+// un solo temporizador desliza los discos y gira el que suena
 function animar() {
     if (timer) return;
     antes = Date.now();
@@ -1078,7 +1077,7 @@ function animar() {
         const ahora = Date.now();
         const dt = Math.max(0, Math.min(100, ahora - antes));
         antes = ahora;
-        if (vista !== 'discos') {          // no animation outside this view
+        if (vista !== 'discos') {          // fuera de esta vista no hay animación
             window.ClearInterval(timer);
             timer = null;
             return;
@@ -1087,12 +1086,12 @@ function animar() {
         desliz *= Math.pow(0.75, dt / 33);
         if (Math.abs(desliz) < 0.01) desliz = 0;
         const gira = fb.IsPlaying && !fb.IsPaused;
-        if (gira) angulo = (angulo + dt * 0.09) % 360;   // 0.09 = 90 degrees per second (spin speed)
+        if (gira) angulo = (angulo + dt * 0.09) % 360;   // 0.09 = 90 grados por segundo (velocidad de giro)
         if (!gira && desliz === 0) {
             window.ClearInterval(timer);
             timer = null;
         }
-        if (deslizando) window.Repaint();      // the visualizer already repaints the spin
+        if (deslizando) window.Repaint();      // el visualizador ya se encarga de redibujar el giro
     }, 15);
 }
 
@@ -1107,7 +1106,7 @@ function mover(n) {
 function reproducir() {
     const a = albumes[sel];
     if (!a) return;
-    if (sel === albumSonando()) {             // already playing: do not restart it
+    if (sel === albumSonando()) {             // ya está sonando: no se reinicia
         if (fb.IsPaused) fb.PlayOrPause();
         return;
     }
@@ -1122,7 +1121,7 @@ function irASonando() {
     if (s >= 0) mover(s - sel);
 }
 
-// ---------- Mouse and keyboard ----------
+// ---------- Ratón y teclado ----------
 const dentro = (z, x, y) => z && x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h;
 
 function on_mouse_lbtn_up(x, y) {
@@ -1136,12 +1135,12 @@ function on_mouse_lbtn_up(x, y) {
 function on_mouse_wheel(delta) { mover(delta > 0 ? -1 : 1); }
 
 function on_key_down(tecla) {
-    if (tecla === 37) mover(-1);        // left arrow
-    else if (tecla === 39) mover(1);    // right arrow
+    if (tecla === 37) mover(-1);        // flecha izquierda
+    else if (tecla === 39) mover(1);    // flecha derecha
     else if (tecla === 13) reproducir();
 }
 
-// ---------- Events ----------
+// ---------- Eventos ----------
 function recargar() { cargarAlbumes(); window.Repaint(); }
 
 function cambioDeLista() {
@@ -1156,23 +1155,23 @@ function nuevaPista() { irASonando(); animar(); window.Repaint(); }
 function mostrar() {
     irASonando();
     desliz = 0;
-    // prepare the visible discs now so they appear in the transition
+    // prepara ya los discos visibles para que aparezcan en la transición
     for (let i = sel - 1; i <= sel + 1; i++) {
         if (albumes[i] && !cache.has(albumes[i].inicio)) crearDisco(albumes[i]);
     }
     animar();
 }
 
-// tag changes: rebuild only if the albums or their order changed
+// cambios de etiquetas: solo se reconstruye si cambiaron los álbumes o su orden
 function cambioDeDatos(cambiadas, porHook) {
-    if (porHook) return;           // e.g. play counters
+    if (porHook) return;           // por ejemplo, contadores de reproducción
     const pl = listaDeDiscos();
     if (pl < 0 || !pistas) return recargar();
     const actuales = plman.GetPlaylistItems(pl);
     const nueva = tfClave.EvalWithMetadbs(actuales).join('\n') + '\n' +
         tfOrden.EvalWithMetadbs(actuales).join('\n');
     if (nueva !== firma) return recargar();
-    // same order: the cover art may have changed
+    // mismo orden: puede haber cambiado la portada
     albumes.forEach(a => {
         if (cache.has(a.inicio) && cambiadas.Find(pistas[a.inicio]) >= 0) cache.delete(a.inicio);
     });
@@ -1189,19 +1188,19 @@ return {
 };
 })();
 
-// ==================== LARGE ALBUM VIEW ====================
+// ==================== VISTA GRANDE DEL ÁLBUM ====================
 const canal = (() => {
-let album = null, arte = null;     // arte: cached image {clave: key, ancho: width, alto: height, img}
-let inicio = 0, reloj = null;      // cover art movement
-const VIAJE = 9000;                // ms to pan from bottom to top (higher = slower)
+let album = null, arte = null;     // arte: imagen en caché {clave, ancho, alto, img}
+let inicio = 0, reloj = null;      // movimiento de la portada
+const VIAJE = 9000;                // ms para recorrer de abajo arriba (más alto = más lento)
 let fTitulo, fBoton;
 
 const medidas = () => {
     const w = window.Width, h = window.Height;
-    const m = 0;                                        // margin around the screen (0 = none)
+    const m = 0;                                        // margen alrededor de la pantalla (0 = sin margen)
     const sx = m, sy = m, sw = w - m * 2, sh = h - m * 2;
-    const ah = Math.floor(sh * 0.78);                   // height of the cover area
-    // same button style as the Disc Channel, centered in the bottom strip
+    const ah = Math.floor(sh * 0.78);                   // altura de la zona de portada
+    // botones iguales a los del Canal Disco, centrados en la franja inferior
     const bh = Math.floor(sh * 0.148);
     const bw = Math.floor(Math.min(sw * 0.39, bh * 4.2));
     const sep = Math.floor(bw * 0.12), by = sy + Math.floor(ah + (sh - ah - bh) / 2);
@@ -1220,7 +1219,7 @@ function obtenerArte(w, h) {
     if (arte && arte.clave === album.clave && arte.ancho === w && arte.alto === h) return arte;
     const p = menu.portada(album);
     let img = null;
-    if (p) {      // fill the width and leave at least 8% of vertical travel
+    if (p) {      // llena el ancho y deja al menos un 8 % de recorrido vertical
         const k = Math.max(w / p.Width, h * 1.08 / p.Height);
         const iw = Math.ceil(p.Width * k), ih = Math.ceil(p.Height * k);
         img = gdi.CreateImage(iw, ih);
@@ -1233,7 +1232,7 @@ function obtenerArte(w, h) {
     return arte;
 }
 
-// repaints only the cover; stops when you leave this view
+// redibuja solo la portada; se detiene al salir de esta vista
 function animar() {
     if (reloj) return;
     reloj = window.SetInterval(() => {
@@ -1252,10 +1251,10 @@ function centrado(gr, t, f, c, x, y, w, h) {
     gr.GdiDrawText(t, f, c, x, y, w, h, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
-// ---------- Old CRT TV effect ----------
-const CURVA = 0.012;      // screen curvature (0 = flat)
-const LINEAS = 55;        // scanline strength (0 to 255)
-let cristal = null;       // scanlines, shadows and curved edge, drawn only once
+// ---------- Efecto de televisor antiguo ----------
+const CURVA = 0.012;      // curvatura de la pantalla (0 = plana)
+const LINEAS = 55;        // intensidad de las líneas (0 a 255)
+let cristal = null;       // líneas, sombras y borde curvo; se dibuja una sola vez
 
 function crearCristal(w, h) {
     if (cristal && cristal.Width === w && cristal.Height === h) return cristal;
@@ -1264,7 +1263,7 @@ function crearCristal(w, h) {
     g.SetSmoothingMode(0);
     for (let y = 0; y < h; y += 3) g.FillSolidRect(0, y, w, 1, RGBA(0, 0, 0, LINEAS));
 
-    // dark edges
+    // orillas oscuras
     const orilla = Math.floor(h * 0.16);
     for (let n = 0; n < orilla; n += 2) {
         const a = Math.round(120 * Math.pow(1 - n / orilla, 2));
@@ -1275,16 +1274,16 @@ function crearCristal(w, h) {
     }
 
     g.SetSmoothingMode(4);
-    // glass reflection
+    // reflejo del cristal
     g.FillEllipse(w * 0.08, -h * 0.35, w * 0.84, h * 0.6, RGBA(255, 255, 255, 18));
 
-    // curved CRT border
+    // borde curvo del cinescopio
     const d = h * CURVA, m = 0, lado = d * 0.8, r = h * 0.05;
-    const borde = [];      // screen outline, clockwise
+    const borde = [];      // contorno de la pantalla, en sentido horario
     const x1 = m + lado, x2 = w - m - lado, y1 = m + d, y2 = h - m - d;
     const arriba = x => { const u = x / w * 2 - 1; return m + d * u * u; };
     const costado = y => { const v = (y - h / 2) / (h / 2); return m + lado * v * v; };
-    // straight but bulging side, plus rounded corner
+    // lado recto pero abombado, con esquina redondeada
     const tramo = f => { for (let n = 0; n <= 24; n++) borde.push(f(n / 24)); };
     const esquina = (a, c, b) => {
         for (let n = 1; n < 10; n++) {
@@ -1301,7 +1300,7 @@ function crearCristal(w, h) {
     esquina([ax, h - arriba(ax)], [x1, y2], [costado(by), by]);
     tramo(t => { const y = by - (by - ay) * t; return [costado(y), y]; });
     esquina([costado(ay), ay], [x1, y1], [ax, arriba(ax)]);
-    // paint everything outside black, one segment at a time
+    // pinta de negro todo lo que queda fuera, tramo a tramo
     const fuera = p => {
         const dx = p[0] - w / 2, dy = p[1] - h / 2;
         const k = Math.max(Math.abs(dx) / (w / 2), Math.abs(dy) / (h / 2)) || 1;
@@ -1312,7 +1311,7 @@ function crearCristal(w, h) {
         const fa = fuera(a), fb2 = fuera(b);
         g.FillPolygon(RGB(8, 9, 12), 0, [a[0], a[1], b[0], b[1], fb2[0], fb2[1], fa[0], fa[1]]);
     }
-    for (let n = 0; n < borde.length; n++) {     // soft edge line
+    for (let n = 0; n < borde.length; n++) {     // filo suave
         const a = borde[n], b = borde[(n + 1) % borde.length];
         g.DrawLine(a[0], a[1], b[0], b[1], 2, RGBA(0, 0, 0, 90));
     }
@@ -1320,7 +1319,7 @@ function crearCristal(w, h) {
     return cristal;
 }
 
-// image drawn in vertical strips: the outer ones shrink, so it looks curved
+// imagen en tiras verticales: las exteriores se encogen y parece curva
 function curvada(gr, img, w, h, y) {
     const N = 48, x0 = (img.Width - w) / 2;
     for (let n = 0; n < N; n++) {
@@ -1332,7 +1331,7 @@ function curvada(gr, img, w, h, y) {
     }
 }
 
-// scanlines, border and the band of light moving down
+// líneas, borde y franja de luz que baja
 function tele(gr, w, h) {
     const alto = Math.floor(h * 0.18);
     const y = Math.floor((Date.now() % 5000) / 5000 * (h + alto)) - alto;
@@ -1352,20 +1351,20 @@ function on_paint(gr) {
 
     gr.SetSmoothingMode(0);
     gr.SetInterpolationMode(7);
-    // large cover: pans from bottom to top and back, in a loop
+    // portada grande: sube y baja en bucle
     gr.FillSolidRect(m.sx, m.sy, m.sw, m.ah, RGB(8, 9, 12));
     if (img) {
         const paso = (1 - Math.cos(Math.PI * (Date.now() - inicio) / VIAJE)) / 2;   // 0 -> 1 -> 0
         curvada(gr, img, m.sw, m.ah, (img.Height - m.ah) * (1 - paso));
     } else {
         gr.FillSolidRect(m.sx, m.sy, m.sw, m.ah, RGB(48, 128, 160));
-        centrado(gr, album.todo ? 'Your whole library' : album.album || 'No cover art', fTitulo,
+        centrado(gr, album.todo ? 'Toda tu biblioteca' : album.album || 'Sin portada', fTitulo,
             RGB(255, 255, 255), m.sx + 10, m.sy, m.sw - 20, m.ah);
     }
     tele(gr, m.sw, m.ah);
     animar();
 
-    // striped strip, same colors as the Disc Channel
+    // franja a rayas, con los colores del Canal Disco
     const barra = m.sy + m.ah, fin = m.sy + m.sh;
     gr.FillSolidRect(m.sx, barra, m.sw, fin - barra, RGB(232, 233, 235));
     for (let y = Math.ceil(barra / 5) * 5 + 3; y < fin; y += 5) gr.FillSolidRect(m.sx, y, m.sw, 2, RGB(244, 245, 246));
@@ -1373,12 +1372,12 @@ function on_paint(gr) {
     gr.FillSolidRect(m.sx, barra + 3, m.sw, 2, RGB(250, 250, 250));
 
     gr.SetSmoothingMode(4);
-    boton(gr, m.volver, 'Albums');
-    boton(gr, m.start, fb.IsPlaying && !fb.IsPaused ? 'Pause' : 'Play');
+    boton(gr, m.volver, 'Álbumes');
+    boton(gr, m.start, fb.IsPlaying && !fb.IsPaused ? 'Pausa' : 'Reproducir');
     gr.SetSmoothingMode(0);
 }
 
-// slide to the neighboring album (mouse wheel or arrow keys)
+// pasa al álbum vecino (rueda o flechas del teclado)
 function mover(d) {
     const l = menu.albumes();
     if (!l.length) return;
@@ -1386,9 +1385,9 @@ function mover(d) {
     const a = l[((i < 0 ? 0 : i + d) + l.length) % l.length];
     cambiarVista('canal', d > 0 ? 'der' : 'izq', null, () => { if (!menu.yaSuena(a)) menu.reproducir(a); abrir(a); });
 }
-// an album from another playlist is resumed without building a new playlist
+// un álbum de otra lista se reanuda sin crear una nueva
 function tocar() { if (album.externo) fb.Play(); else menu.reproducir(album); }
-// update the large cover when a song from another album starts
+// actualiza la portada cuando empieza una canción de otro álbum
 function seguir() {
     if (vista !== 'canal') return;
     const a = menu.albumSonando();
@@ -1417,12 +1416,12 @@ function on_key_down(tecla) {
 return { on_size, on_paint, on_mouse_lbtn_up, on_mouse_wheel, on_key_down, abrir, seguir };
 })();
 
-// ==================== VIEW SWITCHING AND EVENTS ====================
+// ==================== CAMBIO DE VISTA Y EVENTOS ====================
 const actual = () => vista === 'menu' ? menu : vista === 'canal' ? canal : discos;
-let origen = null;      // tile the large view was opened from
+let origen = null;      // casilla desde la que se abrió la vista grande
 if (vista === 'canal') vista = 'menu';
 
-// snapshot of the current view, used to animate it
+// captura de la vista actual, para animarla
 function foto() {
     const img = gdi.CreateImage(window.Width, window.Height);
     const g = img.GetGraphics();
@@ -1438,7 +1437,7 @@ function terminarCambio() {
     window.Repaint();
 }
 
-// tipo: 'abrir' (open), 'cerrar' (close), 'izq' (left), 'der' (right) or 'blanco' (white fade)
+// tipo: 'abrir', 'cerrar', 'izq', 'der' o 'blanco' (fundido)
 function cambiarVista(v, tipo, rect, preparar) {
     terminarCambio();
     menu.on_mouse_leave();
@@ -1472,10 +1471,10 @@ function on_paint(gr) {
         const d = c.tipo === 'der' ? 1 : -1;
         entera(c.antes, Math.round(-d * t * w), 255);
         entera(c.despues, Math.round(d * (1 - t) * w), 255);
-    } else if (c.tipo === 'blanco') {      // fade through white
+    } else if (c.tipo === 'blanco') {      // fundido a blanco
         entera(t < 0.5 ? c.antes : c.despues, 0, 255);
         gr.FillSolidRect(0, 0, w, h, RGBA(255, 255, 255, Math.round(255 * (1 - Math.abs(2 * t - 1)))));
-    } else {                               // the large view grows from its tile, or shrinks back into it
+    } else {                               // la vista grande crece desde su casilla o vuelve a ella
         const abre = c.tipo === 'abrir';
         const k = abre ? t : 1 - t;
         const r = origen || { x: w * 0.4, y: h * 0.4, w: w * 0.2, h: h * 0.2 };
@@ -1492,7 +1491,7 @@ function on_mouse_lbtn_down(x, y) {
     ignorarSoltar = !!cambio;
     if (cambio || vista !== 'menu') return;
     menu.on_mouse_lbtn_down(x, y);
-    if (vista !== 'menu') ignorarSoltar = true;   // the click already changed the view
+    if (vista !== 'menu') ignorarSoltar = true;   // el clic ya cambió de vista
 }
 function on_mouse_lbtn_up(x, y) {
     if (ignorarSoltar) { ignorarSoltar = false; return; }

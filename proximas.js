@@ -1,21 +1,20 @@
-﻿// window.DefineScript('Wii Up Next', {author: 'Wii style'});
-// HOW TO CUSTOMIZE
-// - On-screen text: 'Now Playing', 'Up Next', 'Nothing playing' and 'Nothing up next' in on_paint();
-//   the shuffle and repeat notices in cargar().
-// - SORTEADAS: how many shuffled songs are picked in advance. MAXIMO: limit for the in-order list.
-// - Song info format: tf (foobar2000 title formatting).
-// - Variable and function names are in Spanish; renaming them is not needed to change any text.
+﻿// window.DefineScript('Próximas Wii', {author: 'estilo Wii'});
+// CÓMO PERSONALIZARLO
+// - Textos: 'Sonando', 'A continuación', 'Nada en reproducción' y 'No hay más canciones'
+//   en on_paint(); los avisos de aleatorio y repetición, en cargar().
+// - SORTEADAS: canciones que se sortean por adelantado. MAXIMO: límite de la lista en orden.
+// - Datos de la canción: tf (formato de títulos de foobar2000).
 include('docs/Flags.js');
 include('docs/Helpers.js');
 
-// Wii font (install WiiRodin.ttf); falls back to Segoe UI if it is missing
+// Fuente de la Wii (instala WiiRodin.ttf); si no está, se usa Segoe UI
 const FUENTE = utils.CheckFont('Wii Rodin') ? 'Wii Rodin' : 'Segoe UI';
 
 const AZUL = RGB(52, 188, 238), AZUL_OSCURO = RGB(0, 135, 195);
 const TEXTO = RGB(55, 58, 64), GRIS = RGB(125, 132, 142);
-const MARGEN = 4;            // blue edge on the left side
-const FILA = 50;             // height of each song card
-const MAXIMO = 100;          // maximum number of upcoming songs listed
+const MARGEN = 4;            // margen azul del lado izquierdo
+const FILA = 50;             // altura de cada tarjeta
+const MAXIMO = 100;          // máximo de canciones siguientes en la lista
 const tf = fb.TitleFormat('%title%^^[%artist%]^^[%album artist%]|[%album%]');
 
 let ww = 0, wh = 0, scroll = 0, hover = -1;
@@ -23,19 +22,19 @@ let actual = null, proximas = [], aviso = '';
 let portadas = new Map(), cola = [], carga = null;
 let fTexto, fNegrita, fChico;
 
-// ---------- Data ----------
+// ---------- Datos ----------
 function cancion(h, lista, pos, enCola) {
     const d = tf.EvalWithMetadb(h).split('^^');
     return { h: h, titulo: d[0], artista: d[1], clave: d[2], lista: lista, pos: pos, enCola: enCola };
 }
 
-// ---------- Shuffle ----------
-// the panel picks songs in advance and puts the next one in the foobar2000 queue
+// ---------- Aleatorio ----------
+// el panel sortea canciones por adelantado y pone la siguiente en la cola de foobar2000
 const SORTEADAS = 15;
-let plan = [];               // songs that will play next
+let plan = [];               // canciones que sonarán a continuación
 let planLista = -1;
 const id = h => h ? h.Path + '|' + h.SubSong : '';
-let puesta = window.GetProperty('Puesta en cola', '');     // the queue item added by this panel
+let puesta = window.GetProperty('Puesta en cola', '');     // elemento de la cola que añadió este panel
 const marcar = v => { puesta = v; window.SetProperty('Puesta en cola', v); };
 const esAzar = () => plman.PlaybackOrder === 3 || plman.PlaybackOrder === 4;
 const dondeEnCola = () => puesta ? plman.GetPlaybackQueueContents().findIndex(q => id(q.Handle) === puesta) : -1;
@@ -60,7 +59,7 @@ function sortear() {
         plan = [];
         planLista = p;
     }
-    // drop the one already playing
+    // quita la que ya está sonando
     const ya = plan.findIndex(x => id(x.h) === ahora);
     if (ya >= 0) plan.splice(0, ya + 1);
     if (ahora === puesta) marcar('');
@@ -74,7 +73,7 @@ function sortear() {
         plan.push({ h: items[i], pos: i });
     }
 
-    // anything you queue yourself goes first
+    // lo que tú pongas en la cola tiene prioridad
     const tuyas = plman.GetPlaybackQueueContents().some(q => id(q.Handle) !== puesta);
     if (tuyas) quitarPuesta();
     else if (dondeEnCola() < 0 && plan.length) {
@@ -83,14 +82,14 @@ function sortear() {
     }
 }
 
-// if the playlist changes, pick again
+// si la lista cambia, se vuelve a sortear
 function reiniciar() {
     quitarPuesta();
     plan = [];
     cargar();
 }
 
-// the playback queue first, then what follows in the playlist
+// primero la cola de reproducción y después lo que sigue en la lista
 function cargar() {
     proximas = [];
     aviso = '';
@@ -107,14 +106,14 @@ function cargar() {
     if (pista && donde.IsValid) {
         const p = donde.PlaylistIndex, orden = plman.PlaybackOrder;
         if (esAzar()) plan.forEach(x => proximas.push(cancion(x.h, p, x.pos, false)));
-        else if (orden >= 5) aviso = "Up next is unknown in album/folder shuffle";
-        else if (orden === 2) aviso = 'Repeating this song';
+        else if (orden >= 5) aviso = 'En aleatorio por álbum o carpeta no se sabe qué sigue';
+        else if (orden === 2) aviso = 'Repitiendo esta canción';
         else {
             const items = plman.GetPlaylistItems(p), n = items.Count;
             for (let k = 1; k < n && proximas.length < MAXIMO; k++) {
                 let i = donde.PlaylistItemIndex + k;
                 if (i >= n) {
-                    if (orden !== 1) break;      // not repeating: the list ends here
+                    if (orden !== 1) break;      // sin repetición: la lista termina aquí
                     i -= n;
                 }
                 proximas.push(cancion(items[i], p, i, false));
@@ -125,7 +124,7 @@ function cargar() {
     window.Repaint();
 }
 
-// ---------- Cover art (loaded one at a time) ----------
+// ---------- Portadas (se cargan una a una) ----------
 function portada(s) {
     if (portadas.has(s.clave)) return portadas.get(s.clave);
     if (!cola.some(c => c.clave === s.clave)) cola.push(s);
@@ -154,8 +153,8 @@ function cargarPortada() {
     window.Repaint();
 }
 
-// ---------- Sizing ----------
-const ARRIBA = () => 34 + FILA + 30;            // where the list starts
+// ---------- Tamaño ----------
+const ARRIBA = () => 34 + FILA + 30;            // donde empieza la lista
 const caben = () => Math.max(1, Math.floor((wh - ARRIBA() - 4) / FILA));
 const limitar = v => Math.max(0, Math.min(Math.max(0, proximas.length - caben()), v));
 
@@ -169,7 +168,7 @@ function on_size() {
     scroll = limitar(scroll);
 }
 
-// ---------- Drawing ----------
+// ---------- Dibujo ----------
 function texto(gr, t, f, color, x, y, w, h) {
     if (w > 4) gr.GdiDrawText(t, f, color, x, y, w, h,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -183,7 +182,7 @@ function tarjeta(gr, s, y, sonando, encima) {
     gr.DrawRoundRect(x, y, w, h, 8, 8, sonando ? 3 : 2, sonando || encima ? AZUL : RGB(160, 212, 236));
 
     let tx = x + 8;
-    if (ww >= 130) {                  // show cover art only if there is room
+    if (ww >= 130) {                  // la portada solo se muestra si hay espacio
         const d = FILA - 14, iy = y + Math.floor((h - d) / 2), p = portada(s);
         if (p && p.img) gr.DrawImage(p.img, x + 5, iy, d, d, 0, 0, d, d);
         else gr.FillSolidRect(x + 5, iy, d, d, RGB(222, 226, 231));
@@ -192,7 +191,7 @@ function tarjeta(gr, s, y, sonando, encima) {
     const tw = x + w - tx - 6, mitad = Math.floor(h / 2);
     texto(gr, s.titulo, fNegrita, sonando ? AZUL_OSCURO : TEXTO, tx, y + 3, tw, mitad - 2);
     texto(gr, s.artista, fTexto, GRIS, tx, y + mitad, tw, mitad - 3);
-    if (s.enCola) gr.FillEllipse(x + w - 10, y + 4, 7, 7, RGB(245, 150, 30));   // queued by you
+    if (s.enCola) gr.FillEllipse(x + w - 10, y + 4, 7, 7, RGB(245, 150, 30));   // puesta en cola por ti
 }
 
 function on_paint(gr) {
@@ -204,24 +203,24 @@ function on_paint(gr) {
     gr.SetSmoothingMode(4);
     gr.SetInterpolationMode(7);
 
-    texto(gr, 'Now Playing', fChico, TEXTO, MARGEN + 8, 6, ww - 20, 24);
+    texto(gr, 'Sonando', fChico, TEXTO, MARGEN + 8, 6, ww - 20, 24);
     if (actual) tarjeta(gr, actual, 34, true, false);
-    else texto(gr, 'Nothing playing', fTexto, GRIS, MARGEN + 10, 34, ww - 20, FILA);
+    else texto(gr, 'Nada en reproducción', fTexto, GRIS, MARGEN + 10, 34, ww - 20, FILA);
 
     const y0 = ARRIBA();
-    texto(gr, 'Up Next', fChico, TEXTO, MARGEN + 8, y0 - 26, ww - 20, 22);
+    texto(gr, 'A continuación', fChico, TEXTO, MARGEN + 8, y0 - 26, ww - 20, 22);
     for (let k = 0; k < caben() && scroll + k < proximas.length; k++) {
         const i = scroll + k;
         tarjeta(gr, proximas[i], y0 + k * FILA, false, i === hover);
     }
     if (!proximas.length && actual) {
-        gr.GdiDrawText(aviso || 'Nothing up next', fTexto, GRIS, MARGEN + 8, y0, ww - 20, FILA,
+        gr.GdiDrawText(aviso || 'No hay más canciones', fTexto, GRIS, MARGEN + 8, y0, ww - 20, FILA,
             DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
     }
     gr.SetSmoothingMode(0);
 }
 
-// ---------- Mouse ----------
+// ---------- Ratón ----------
 function indiceEn(x, y) {
     const k = Math.floor((y - ARRIBA()) / FILA);
     if (x < MARGEN + 6 || x > ww - 6 || k < 0 || k >= caben()) return -1;
@@ -234,11 +233,11 @@ function on_mouse_move(x, y) {
 function on_mouse_leave() { hover = -1; window.Repaint(); }
 function on_mouse_wheel(delta) { scroll = limitar(scroll - delta); window.Repaint(); }
 
-// double-click: play that song
+// doble clic: reproducir esa canción
 function on_mouse_lbtn_dblclk(x, y) {
     const s = proximas[indiceEn(x, y)];
     if (!s || s.lista < 0 || s.pos < 0) return;
-    if (!s.enCola) {                       // so the pre-picked song does not stay queued
+    if (!s.enCola) {                       // para que la canción sorteada no se quede en la cola
         quitarPuesta();
         const k = plan.findIndex(x => x.pos === s.pos);
         if (k >= 0) plan.splice(0, k + 1);
@@ -246,7 +245,7 @@ function on_mouse_lbtn_dblclk(x, y) {
     plman.ExecutePlaylistDefaultAction(s.lista, s.pos);
 }
 
-// ---------- Events ----------
+// ---------- Eventos ----------
 function on_playback_new_track() { scroll = 0; cargar(); }
 function on_playback_stop(razon) { if (razon !== 2) { quitarPuesta(); cargar(); } }
 function on_playback_queue_changed() { cargar(); }
