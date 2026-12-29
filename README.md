@@ -5,9 +5,9 @@ A glossy white-and-blue foobar2000 skin inspired by 2000s consoles.
 
 **[Español](#español)** · **[English](#english)**
 
-![Burbuja](1.png)
-![Burbuja](2.png)
-![Burbuja](3.png)
+![Burbuja](https://github.com/CR00W5/Burbuja-foobar2000-skin/blob/main/1.png?raw=true)
+![Burbuja](https://github.com/CR00W5/Burbuja-foobar2000-skin/blob/main/2.png?raw=true)
+![Burbuja](https://github.com/CR00W5/Burbuja-foobar2000-skin/blob/main/3.png?raw=true)
 
 ---
 
@@ -21,12 +21,15 @@ A glossy white-and-blue foobar2000 skin inspired by 2000s consoles.
 - **A continuación:** lo que suena y lo que sigue.
 - **Menú y barra de reproducción** con el mismo estilo.
 
-### Archivos 
+### Descarga
+1. Entra a [Releases](https://github.com/CR00W5/Burbuja-foobar2000-skin/releases) y descarga el archivo ZIP.
+2. Descomprímelo antes de instalar.
+
+El ZIP incluye:
 ```
 es/        scripts en español
 en/        scripts en inglés
 layout/    configuraciones de Columns UI (.fcl)
-1-3.png    capturas
 ```
 
 ### Qué necesitas
@@ -119,12 +122,15 @@ Proyecto no oficial, sin relación con Nintendo.
 - **Up Next:** what is playing and what comes after.
 - **Menu and playback bar** in the same style.
 
-### Files
+### Download
+1. Go to [Releases](https://github.com/CR00W5/Burbuja-foobar2000-skin/releases) and download the ZIP file.
+2. Extract it before installing.
+
+The ZIP contains:
 ```
 es/        Spanish scripts
 en/        English scripts
 layout/    Columns UI configurations (.fcl)
-1-3.png    screenshots
 ```
 
 ### Requirements
